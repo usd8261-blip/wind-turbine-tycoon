@@ -261,7 +261,7 @@ public class WindTycoon extends JFrame {
                         }
                         AudioInputStream ais = track.file != null
                                 ? AudioSystem.getAudioInputStream(track.file)
-                                : AudioSystem.getAudioInputStream(MusicPlayer.class.getResourceAsStream("/" + track.resourcePath));
+                                : AudioSystem.getAudioInputStream(MusicPlayer.class.getResource("/" + track.resourcePath));
                         try (AudioInputStream closeableStream = ais) {
                             musicClip = AudioSystem.getClip();
                             musicClip.open(closeableStream);
