@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.Timer;
 import java.awt.*;
 import java.awt.event.*;
+import java.util.Arrays;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.io.*;
@@ -17,6 +18,8 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Random;
 import java.util.Set;
 import java.util.Map;
@@ -505,6 +508,40 @@ public class WindTycoon extends JFrame {
         }
     }
 
+    private enum ChallengeType {
+        STORM_SURVIVAL,
+        OUTAGE_RECOVERY,
+        EARN_MONEY
+    }
+
+    private static class ChallengeDefinition {
+        final String id;
+        final String title;
+        final String description;
+        final String objective;
+        final ChallengeType type;
+        final double target;
+        final double reward;
+        final double startingBalance;
+        final double startingWind;
+        final int durationSeconds;
+
+        ChallengeDefinition(String id, String title, String description, String objective,
+                            ChallengeType type, double target, double reward,
+                            double startingBalance, double startingWind, int durationSeconds) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+            this.objective = objective;
+            this.type = type;
+            this.target = target;
+            this.reward = reward;
+            this.startingBalance = startingBalance;
+            this.startingWind = startingWind;
+            this.durationSeconds = durationSeconds;
+        }
+    }
+
     private static class SnowFlake {
         double x, y, speed, size;
         double sway, swaySpeed;
@@ -724,6 +761,32 @@ public class WindTycoon extends JFrame {
     // === 3. СОСТОЯНИЕ ИГРЫ И ЭКОНОМИКА
     // ==========================================
     private double balance = 1500.0;
+    private static final String CHALLENGE_RESULTS_FILE = "challenge-results.dat";
+    private static final ChallengeDefinition[] CHALLENGES = {
+            new ChallengeDefinition("storm", "Испытание «Штормовой рубеж»",
+                    "Шторм приближается. Продержитесь в горной долине, не потеряв работающие турбины.",
+                    "Пережить 60 секунд сильного ветра. Не дайте ветрякам сломаться.",
+                    ChallengeType.STORM_SURVIVAL, 60, 3000, 9000, 18, 60),
+            new ChallengeDefinition("outage", "Испытание «Городской блэкаут»",
+                    "После аварии в сети у вас есть ограниченный бюджет и один рабочий ветряк.",
+                    "Выработать суммарно 3 кВт⋅ч за 3 минуты.",
+                    ChallengeType.OUTAGE_RECOVERY, 3, 2500, 3500, 8.5, 180),
+            new ChallengeDefinition("profit", "Испытание «Первый миллион»",
+                    "Небольшой стартовый капитал, стабильный ветер и пять минут на развитие парка.",
+                    "Заработать $15,000 игрового дохода за 5 минут.",
+                    ChallengeType.EARN_MONEY, 9000, 5000, 6000, 10, 300)
+    };
+    private final Set<String> completedChallenges = new HashSet<>();
+    private ChallengeDefinition activeChallenge;
+    private int challengeElapsedSeconds;
+    private double challengeEnergyProgress;
+    private double challengeSurvivalTime;
+    private boolean challengeFailed;
+    private Map<String, String> savedCampaignState;
+    private JLabel challengeStatusLabel;
+    private JProgressBar challengeProgressBar;
+    private final Map<String, JLabel> challengeCardStatuses = new LinkedHashMap<>();
+    private final Map<String, JButton> challengeCardButtons = new LinkedHashMap<>();
     private double totalEnergyGenerated = 0.0;
     private double currentPowerOutput = 0.0;
     private double incomePerSecond = 0.0;
@@ -1033,6 +1096,11 @@ public class WindTycoon extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                if (activeChallenge != null && savedCampaignState != null) {
+                    restoreCampaignState(savedCampaignState);
+                    savedCampaignState = null;
+                    activeChallenge = null;
+                }
                 saveGame(false);
                 System.exit(0);
             }
@@ -1087,6 +1155,7 @@ public class WindTycoon extends JFrame {
         initComponents();
         loadGame();
         checkOfflineProgress();
+        loadChallengeResults();
         setupTimers();
         MusicPlayer.initAndPlay();
 
@@ -1236,19 +1305,22 @@ public class WindTycoon extends JFrame {
         tabBtnResearch = new StyledButton("🔬 НАУКА & R&D", new Color(155, 89, 182), e -> switchTab("RESEARCH"));
         tabBtnPrestige = new StyledButton("👑 ПРЕСТИЖ & СИСТЕМА", new Color(241, 196, 15), e -> switchTab("PRESTIGE"));
         tabBtnLog = new StyledButton("📋 ЦЕНТР СОБЫТИЙ", new Color(0, 210, 211), e -> switchTab("LOG"));
+        StyledButton tabBtnChallenges = new StyledButton("🏁 ИСПЫТАНИЯ", new Color(0, 190, 160), e -> switchTab("CHALLENGES"));
 
-        Dimension tabBtnSize = new Dimension(175, 28);
+        Dimension tabBtnSize = new Dimension(160, 28);
         tabBtnBuild.setPreferredSize(tabBtnSize);
         tabBtnMarket.setPreferredSize(tabBtnSize);
         tabBtnResearch.setPreferredSize(tabBtnSize);
         tabBtnPrestige.setPreferredSize(tabBtnSize);
         tabBtnLog.setPreferredSize(tabBtnSize);
+        tabBtnChallenges.setPreferredSize(tabBtnSize);
 
         tabsPanel.add(tabBtnBuild);
         tabsPanel.add(tabBtnMarket);
         tabsPanel.add(tabBtnResearch);
         tabsPanel.add(tabBtnPrestige);
         tabsPanel.add(tabBtnLog);
+        tabsPanel.add(tabBtnChallenges);
 
         // Интерактивный тикер
         JPanel tickerBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2)) {
@@ -1301,6 +1373,7 @@ public class WindTycoon extends JFrame {
         tabCardContainer.add(createResearchTab(), "RESEARCH");
         tabCardContainer.add(createPrestigeTab(), "PRESTIGE");
         tabCardContainer.add(createLogTab(), "LOG");
+        tabCardContainer.add(createChallengesTab(), "CHALLENGES");
 
         deck.add(tabCardContainer, BorderLayout.CENTER);
         return deck;
@@ -1463,6 +1536,351 @@ public class WindTycoon extends JFrame {
         p.add(col3);
 
         return p;
+    }
+
+    private JPanel createChallengesTab() {
+        JPanel page = new JPanel(new BorderLayout(14, 14));
+        page.setOpaque(false);
+        page.setBorder(BorderFactory.createEmptyBorder(18, 24, 18, 24));
+
+        JLabel heading = new JLabel("🏁 СЦЕНАРИИ И ИСПЫТАНИЯ");
+        heading.setFont(new Font(Font.DIALOG, Font.BOLD, 20));
+        heading.setForeground(new Color(225, 238, 255));
+        page.add(heading, BorderLayout.NORTH);
+
+        JPanel cards = new JPanel(new GridLayout(CHALLENGES.length, 1, 0, 12));
+        cards.setOpaque(false);
+        for (ChallengeDefinition challenge : CHALLENGES) {
+            JPanel card = createCardPanel(null, new Color(0, 210, 211));
+            card.setLayout(new BorderLayout(16, 8));
+            JLabel title = new JLabel(challenge.title);
+            title.setFont(new Font(Font.DIALOG, Font.BOLD, 16));
+            title.setForeground(new Color(235, 243, 255));
+            JLabel details = new JLabel("<html><div style='width:740px;color:#AFBDD0'>"
+                    + challenge.description + "<br><br><b style='color:#DDE8F6'>Цель</b> "
+                    + challenge.objective + "<br><b style='color:#FECA57'>Награда</b> +$"
+                    + dfMoney.format(challenge.reward) + "</div></html>");
+            details.setFont(new Font(Font.DIALOG, Font.PLAIN, 13));
+            details.setForeground(new Color(175, 189, 208));
+            JPanel copy = new JPanel(new BorderLayout(0, 8));
+            copy.setOpaque(false);
+            copy.add(title, BorderLayout.NORTH);
+            copy.add(details, BorderLayout.CENTER);
+
+            JPanel action = new JPanel();
+            action.setOpaque(false);
+            action.setLayout(new BoxLayout(action, BoxLayout.Y_AXIS));
+            JLabel status = new JLabel(completedChallenges.contains(challenge.id) ? "✓ Пройдено" : "Готово к запуску");
+            challengeCardStatuses.put(challenge.id, status);
+            status.setForeground(completedChallenges.contains(challenge.id) ? new Color(46, 204, 113) : new Color(175, 189, 208));
+            StyledButton launch = new StyledButton(
+                    activeChallenge == challenge ? "ЗАПУЩЕНО" : (completedChallenges.contains(challenge.id) ? "ПОВТОРИТЬ" : "НАЧАТЬ"),
+                    new Color(0, 160, 135),
+                    e -> startChallenge(challenge));
+            challengeCardButtons.put(challenge.id, launch);
+            launch.setPreferredSize(new Dimension(150, 34));
+            launch.setMaximumSize(new Dimension(150, 34));
+            status.setAlignmentX(Component.CENTER_ALIGNMENT);
+            launch.setAlignmentX(Component.CENTER_ALIGNMENT);
+            action.add(status);
+            action.add(Box.createVerticalStrut(10));
+            action.add(launch);
+
+            card.add(copy, BorderLayout.CENTER);
+            card.add(action, BorderLayout.EAST);
+            cards.add(card);
+        }
+
+        page.add(cards, BorderLayout.CENTER);
+        JPanel footer = new JPanel(new BorderLayout(10, 7));
+        footer.setOpaque(false);
+        challengeStatusLabel = new JLabel("Выберите сценарий. Кампания сохраняется отдельно.");
+        challengeStatusLabel.setForeground(new Color(210, 224, 242));
+        challengeProgressBar = new JProgressBar();
+        challengeProgressBar.setStringPainted(true);
+        challengeProgressBar.setString("Ожидание запуска");
+        challengeProgressBar.setForeground(new Color(0, 210, 180));
+        challengeProgressBar.setBackground(new Color(28, 38, 53));
+        footer.add(challengeStatusLabel, BorderLayout.NORTH);
+        footer.add(challengeProgressBar, BorderLayout.CENTER);
+        page.add(footer, BorderLayout.SOUTH);
+        return page;
+    }
+
+    private void startChallenge(ChallengeDefinition challenge) {
+        if (activeChallenge != null && !challengeFailed && !isChallengeComplete()) {
+            int choice = JOptionPane.showConfirmDialog(this,
+                    "Текущий забег будет завершён. Начать другой сценарий?",
+                    "Перезапуск испытания", JOptionPane.YES_NO_OPTION);
+            if (choice != JOptionPane.YES_OPTION) return;
+            restoreCampaignState(savedCampaignState);
+            savedCampaignState = null;
+        }
+        savedCampaignState = captureCampaignState();
+        activeChallenge = challenge;
+        challengeElapsedSeconds = 0;
+        challengeEnergyProgress = 0;
+        challengeSurvivalTime = 0;
+        challengeFailed = false;
+        balance = challenge.startingBalance;
+        currentBiome = challenge.type == ChallengeType.STORM_SURVIVAL ? Biome.PEAKS : Biome.VALLEY;
+        plots = biomePlots.get(currentBiome);
+        for (Plot[][] biomeGrid : biomePlots.values()) {
+            for (int c = 0; c < COLS; c++) {
+                for (int r = 0; r < ROWS; r++) {
+                    Plot plot = biomeGrid[c][r];
+                    plot.turbine = null;
+                    plot.level = 1;
+                    plot.durability = 100;
+                    plot.isBurning = false;
+                }
+            }
+        }
+        if (challenge.type == ChallengeType.STORM_SURVIVAL) {
+            plots[0][0].turbine = TurbineType.INDUSTRIAL;
+            plots[0][0].durability = 82;
+            plots[1][1].turbine = TurbineType.INDUSTRIAL;
+            plots[1][1].durability = 72;
+            plots[2][3].turbine = TurbineType.ADVANCED;
+            plots[2][3].durability = 92;
+        } else if (challenge.type == ChallengeType.OUTAGE_RECOVERY) {
+            plots[0][0].turbine = TurbineType.ADVANCED;
+            plots[1][2].turbine = TurbineType.BASIC;
+        } else {
+            plots[0][0].turbine = TurbineType.ADVANCED;
+            plots[1][1].turbine = TurbineType.ADVANCED;
+        }
+        selectedPlot = plots[0][0];
+        engineersCount = 0;
+        droneCount = 0;
+        batteryCapacity = challenge.type == ChallengeType.OUTAGE_RECOVERY ? 400 : 0;
+        batteryStored = challenge.type == ChallengeType.OUTAGE_RECOVERY ? 250 : 0;
+        techAeroLevel = 0;
+        techCarbonLevel = 0;
+        techLightningRod = false;
+        techStormRadar = false;
+        currentSeason = challenge.type == ChallengeType.STORM_SURVIVAL ? Season.AUTUMN : Season.SPRING;
+        windSpeed = challenge.startingWind;
+        targetWindSpeed = challenge.startingWind;
+        weatherCondition = challenge.type == ChallengeType.STORM_SURVIVAL ? "Сильный ветер 💨" : "Бриз 🍃";
+        tornadoActive = false;
+        climateSummitTimer = 0;
+        currentPowerOutput = 0;
+        incomePerSecond = 0;
+        techOrbitalLink = false;
+        techHydrogenUnlocked = false;
+        hiredMeteorologist = false;
+        hiredBroker = false;
+        hiredChiefMechanic = false;
+        policyGreenTariff = false;
+        policyDurability = false;
+        policyScience = false;
+        policyBattery = false;
+        sciencePoints = 0;
+        comboClicks = 0;
+        comboMultiplier = 1;
+        comboDecayTimer = 0;
+        drones.clear();
+        totalEnergyGenerated = 0;
+        cityContractsCompleted = 0;
+        carbonAccumulator = 0;
+        carbonCredits = 0;
+        hydrogenStored = 0;
+        unlockedBiomes.clear();
+        unlockedBiomes.add(currentBiome.name());
+        rebirthCount = 0;
+        greenTokens = 0;
+        currentSkin = TurbineSkin.CLASSIC;
+        rareBirdEventTimer = 0;
+        marketPricePerKwh = 0.18;
+        marketMultiplier = 1;
+        seasonDayCounter = 0;
+        gameDays = 1;
+        gameMonths = 1;
+        challengeStatusLabel.setText("Испытание «" + challenge.title + "» началось.");
+        challengeProgressBar.setValue(0);
+        challengeProgressBar.setString(challenge.objective);
+        switchTab("CHALLENGES");
+        updateControlButtons();
+        updateUI();
+        canvas.repaint();
+        log("🏁 Начато испытание: " + challenge.title);
+    }
+
+    private boolean isChallengeComplete() {
+        if (activeChallenge == null) return false;
+        switch (activeChallenge.type) {
+            case STORM_SURVIVAL:
+                return challengeSurvivalTime >= activeChallenge.target;
+            case OUTAGE_RECOVERY:
+                return challengeEnergyProgress >= activeChallenge.target;
+            case EARN_MONEY:
+                return challengeEnergyProgress >= activeChallenge.target;
+            default:
+                return false;
+        }
+    }
+
+    private double getChallengeProgress() {
+        if (activeChallenge == null) return 0;
+        switch (activeChallenge.type) {
+            case STORM_SURVIVAL:
+                return challengeSurvivalTime;
+            case OUTAGE_RECOVERY:
+            case EARN_MONEY:
+                return challengeEnergyProgress;
+            default:
+                return 0;
+        }
+    }
+
+    private void finishChallenge(boolean success, String reason) {
+        if (activeChallenge == null || challengeFailed) return;
+        ChallengeDefinition finished = activeChallenge;
+        double reward = 0;
+        if (success) {
+            if (completedChallenges.add(finished.id)) {
+                reward = finished.reward;
+                SoundSystem.play("quest");
+                log("🏆 Испытание пройдено: " + finished.title + ". Награда +$" + dfMoney.format(finished.reward));
+                saveChallengeResults();
+            } else {
+                log("🏁 Забег завершён: " + finished.title + ". Повторный проход без награды.");
+            }
+            challengeStatusLabel.setText("ПРОЙДЕНО · " + reason);
+            challengeProgressBar.setValue(100);
+            challengeProgressBar.setString("Испытание пройдено");
+        } else {
+            challengeFailed = true;
+            challengeStatusLabel.setText("Забег окончен · " + reason);
+            challengeProgressBar.setString("Попробуйте ещё раз");
+            log("⏱️ Испытание не пройдено: " + finished.title + ". " + reason);
+        }
+        activeChallenge = null;
+        if (savedCampaignState != null) {
+            if (reward > 0) {
+                try {
+                    double campaignBalance = Double.parseDouble(savedCampaignState.getOrDefault("balance", "0"));
+                    savedCampaignState.put("balance", Double.toString(campaignBalance + reward));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            restoreCampaignState(savedCampaignState);
+            savedCampaignState = null;
+            lastSaveTime = System.currentTimeMillis();
+            saveGame(false);
+        }
+        JLabel cardStatus = challengeCardStatuses.get(finished.id);
+        if (cardStatus != null) {
+            cardStatus.setText(success ? "✓ Пройдено" : "Попробуйте ещё раз");
+            cardStatus.setForeground(success ? new Color(46, 204, 113) : new Color(245, 180, 90));
+        }
+        JButton cardButton = challengeCardButtons.get(finished.id);
+        if (cardButton != null) cardButton.setText("ПОВТОРИТЬ");
+        updateUI();
+        canvas.repaint();
+    }
+
+    private Map<String, String> captureCampaignState() {
+        Map<String, String> state = new LinkedHashMap<>();
+        try (StringWriter writer = new StringWriter();
+             PrintWriter out = new PrintWriter(writer)) {
+            writeSaveData(out);
+            out.flush();
+            for (String line : writer.toString().split("\\R")) {
+                int separator = line.indexOf('=');
+                if (separator > 0) state.put(line.substring(0, separator), line.substring(separator + 1));
+            }
+        } catch (IOException ignored) {
+        }
+        return state;
+    }
+
+    private void restoreCampaignState(Map<String, String> state) {
+        for (Plot[][] grid : biomePlots.values()) {
+            for (int c = 0; c < COLS; c++) {
+                for (int r = 0; r < ROWS; r++) {
+                    Plot plot = grid[c][r];
+                    plot.turbine = null;
+                    plot.level = 1;
+                    plot.durability = 100;
+                    plot.isBurning = false;
+                }
+            }
+        }
+        unlockedBiomes.clear();
+        StringBuilder savedData = new StringBuilder();
+        for (Map.Entry<String, String> entry : state.entrySet()) {
+            savedData.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+        }
+        try (BufferedReader reader = new BufferedReader(new StringReader(savedData.toString()))) {
+            readSaveData(reader);
+        } catch (IOException ex) {
+            log("⚠️ Не удалось восстановить кампанию после испытания: " + ex.getMessage());
+        }
+        lastSaveTime = System.currentTimeMillis();
+        updateControlButtons();
+    }
+
+    private void updateChallengeProgress() {
+        if (activeChallenge == null || challengeFailed) return;
+        challengeElapsedSeconds++;
+        if (activeChallenge.type == ChallengeType.STORM_SURVIVAL) {
+            if (currentPowerOutput >= 100 && !tornadoActive
+                    && Arrays.stream(plots).flatMap(Arrays::stream)
+                    .anyMatch(plot -> plot.hasTurbine() && plot.durability > 0)) {
+                challengeSurvivalTime++;
+            }
+        } else if (activeChallenge.type == ChallengeType.OUTAGE_RECOVERY) {
+            challengeEnergyProgress += Math.max(0, currentPowerOutput) / 3600.0;
+        } else if (activeChallenge.type == ChallengeType.EARN_MONEY) {
+            challengeEnergyProgress += Math.max(0, incomePerSecond);
+        }
+        if (isChallengeComplete()) {
+            finishChallenge(true, activeChallenge.objective);
+            return;
+        }
+        if (challengeElapsedSeconds >= activeChallenge.durationSeconds) {
+            finishChallenge(false, "время вышло.");
+            return;
+        }
+        int percent = (int) Math.min(100, getChallengeProgress() / activeChallenge.target * 100);
+        challengeProgressBar.setValue(percent);
+        String current = activeChallenge.type == ChallengeType.STORM_SURVIVAL
+                ? (int) challengeSurvivalTime + " / " + (int) activeChallenge.target + " сек · осталось "
+                + (activeChallenge.durationSeconds - challengeElapsedSeconds) + " сек"
+                : activeChallenge.type == ChallengeType.OUTAGE_RECOVERY
+                ? String.format(Locale.US, "%.2f / %.0f кВт⋅ч · осталось %d сек",
+                challengeEnergyProgress, activeChallenge.target, activeChallenge.durationSeconds - challengeElapsedSeconds)
+                : String.format(Locale.US, "$%.0f / $%.0f дохода · осталось %d сек",
+                challengeEnergyProgress, activeChallenge.target, activeChallenge.durationSeconds - challengeElapsedSeconds);
+        challengeProgressBar.setString(current);
+    }
+
+    private void loadChallengeResults() {
+        File file = new File(CHALLENGE_RESULTS_FILE);
+        if (!file.exists()) return;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("completed=")) {
+                    for (String id : line.substring(10).split(",")) {
+                        if (!id.isEmpty()) completedChallenges.add(id);
+                    }
+                }
+            }
+        } catch (IOException ex) {
+            log("⚠️ Не удалось прочитать результаты испытаний: " + ex.getMessage());
+        }
+    }
+
+    private void saveChallengeResults() {
+        try (PrintWriter writer = new PrintWriter(new OutputStreamWriter(
+                new FileOutputStream(CHALLENGE_RESULTS_FILE), StandardCharsets.UTF_8))) {
+            writer.println("completed=" + String.join(",", completedChallenges));
+        } catch (IOException ex) {
+            log("⚠️ Не удалось сохранить результаты испытаний: " + ex.getMessage());
+        }
     }
 
     // === ВКЛАДКА 2: ЭНЕРГОБИРЖА & КОНТРАКТЫ ===
@@ -2305,6 +2723,7 @@ public class WindTycoon extends JFrame {
     }
 
     private void saveGame(boolean notifyUser) {
+        if (activeChallenge != null) return;
         try (PrintWriter pw = new PrintWriter(new OutputStreamWriter(new FileOutputStream(SAVE_FILE), StandardCharsets.UTF_8))) {
             writeSaveData(pw);
             if (notifyUser) {
@@ -2610,6 +3029,12 @@ public class WindTycoon extends JFrame {
     }
 
     private void resetGame() {
+        if (activeChallenge != null) {
+            JOptionPane.showMessageDialog(this,
+                    "Сначала завершите текущее испытание.",
+                    "Испытание активно", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
         int ans = JOptionPane.showConfirmDialog(this,
                 "Вы уверены, что хотите сбросить прогресс и начать заново?",
                 "Сброс игры", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
@@ -2684,13 +3109,17 @@ public class WindTycoon extends JFrame {
         Timer logicTimer = new Timer(1000, e -> gameLogicTick());
         logicTimer.start();
 
-        Timer weatherTimer = new Timer(14000, e -> updateWeatherEvent());
+        Timer weatherTimer = new Timer(14000, e -> {
+            if (activeChallenge == null) updateWeatherEvent();
+        });
         weatherTimer.start();
 
         Timer marketTimer = new Timer(8000, e -> updateMarketFluctuations());
         marketTimer.start();
 
-        Timer autoSaveTimer = new Timer(20000, e -> saveGame(false));
+        Timer autoSaveTimer = new Timer(20000, e -> {
+            if (activeChallenge == null) saveGame(false);
+        });
         autoSaveTimer.start();
     }
 
@@ -2912,6 +3341,10 @@ public class WindTycoon extends JFrame {
     }
 
     private void gameLogicTick() {
+        if (activeChallenge != null) {
+            gameLogicTickChallenge();
+            return;
+        }
         gameDays++;
         if (gameDays >= 30) {
             gameDays = 1;
@@ -3157,8 +3590,81 @@ public class WindTycoon extends JFrame {
 
         currentPowerOutput = currentTotalKw;
         incomePerSecond = currentTotalEarnings - salaries;
+        updateChallengeProgress();
 
         checkAutomaticAchievements(activeTurbines);
+        updateUI();
+    }
+
+    private void gameLogicTickChallenge() {
+        challengeElapsedSeconds++;
+        double windEfficiency = Math.max(0.35, Math.min(1.0, windSpeed / 15.0));
+        double totalKw = 0;
+        double totalIncome = 0;
+        int activeTurbines = 0;
+        for (int c = 0; c < COLS; c++) {
+            for (int r = 0; r < ROWS; r++) {
+                Plot plot = plots[c][r];
+                if (!plot.hasTurbine() || plot.durability <= 0 || plot.isBurning) continue;
+                activeTurbines++;
+                double health = plot.durability < 35 ? plot.durability / 35.0 : 1.0;
+                double level = 1.0 + (plot.level - 1) * 0.35;
+                double biomeWind = Math.min(1.0, windEfficiency * currentBiome.windModifier);
+                double kw = plot.turbine.maxPowerKw * biomeWind * health * level;
+                double earnings = plot.turbine.baseIncomePerSec * biomeWind * health * level
+                        * currentBiome.incomeModifier;
+                if (plot.turbine == TurbineType.OFFSHORE && biomeWind < 0.65) {
+                    kw *= 0.65 / Math.max(0.01, biomeWind);
+                    earnings *= 0.65 / Math.max(0.01, biomeWind);
+                }
+                totalKw += kw;
+                totalIncome += Math.max(1.0, earnings);
+                double stormWear = windSpeed > 15.0 ? 1.8 : 1.0;
+                plot.durability = Math.max(0, plot.durability - plot.turbine.wearRate / plot.level * stormWear);
+            }
+        }
+        currentPowerOutput = totalKw;
+        incomePerSecond = totalIncome - engineersCount * engineerSalaryPerSec;
+        double balanceBeforeTick = balance;
+        balance += incomePerSecond;
+        totalEnergyGenerated += totalKw / 3600.0;
+        if (activeChallenge.type == ChallengeType.STORM_SURVIVAL) {
+            challengeSurvivalTime += totalKw >= 100 && !tornadoActive && activeTurbines > 0 ? 1 : 0;
+        } else if (activeChallenge.type == ChallengeType.OUTAGE_RECOVERY) {
+            challengeEnergyProgress += totalKw / 3600.0;
+        } else if (activeChallenge.type == ChallengeType.EARN_MONEY) {
+            challengeEnergyProgress += Math.max(0, balance - balanceBeforeTick);
+        }
+
+        if (activeChallenge.type == ChallengeType.STORM_SURVIVAL
+                && Arrays.stream(plots).flatMap(Arrays::stream)
+                .noneMatch(plot -> plot.hasTurbine() && plot.durability > 0)) {
+            finishChallenge(false, "все турбины вышли из строя.");
+            return;
+        }
+
+        if (isChallengeComplete()) {
+            finishChallenge(true, activeChallenge.objective);
+            return;
+        }
+
+        if (challengeElapsedSeconds >= activeChallenge.durationSeconds) {
+            finishChallenge(false, "время вышло.");
+            return;
+        }
+
+        int percent = (int) Math.min(100, getChallengeProgress() / activeChallenge.target * 100);
+        challengeProgressBar.setValue(percent);
+        String current = activeChallenge.type == ChallengeType.STORM_SURVIVAL
+                ? (int) challengeSurvivalTime + " / " + (int) activeChallenge.target + " сек · осталось "
+                + (activeChallenge.durationSeconds - challengeElapsedSeconds) + " сек"
+                : activeChallenge.type == ChallengeType.OUTAGE_RECOVERY
+                ? String.format(Locale.US, "%.2f / %.0f кВт⋅ч · осталось %d сек",
+                challengeEnergyProgress, activeChallenge.target, activeChallenge.durationSeconds - challengeElapsedSeconds)
+                : String.format(Locale.US, "$%.0f / $%.0f дохода · осталось %d сек",
+                challengeEnergyProgress, activeChallenge.target, activeChallenge.durationSeconds - challengeElapsedSeconds);
+        challengeProgressBar.setString(current);
+
         updateUI();
     }
 
@@ -4349,6 +4855,20 @@ public class WindTycoon extends JFrame {
 
             boolean isNight = (timeOfDay >= 0.45 && timeOfDay <= 0.88);
             boolean isDusk = (timeOfDay > 0.38 && timeOfDay < 0.45);
+
+            if (activeChallenge != null) {
+                String challengeHud = "🏁 " + activeChallenge.title + "  •  "
+                        + Math.max(0, activeChallenge.durationSeconds - challengeElapsedSeconds) + " сек";
+                g2.setFont(new Font(Font.DIALOG, Font.BOLD, 15));
+                FontMetrics challengeMetrics = g2.getFontMetrics();
+                int hudWidth = challengeMetrics.stringWidth(challengeHud) + 32;
+                int hudX = Math.max(12, (w - hudWidth) / 2);
+                g2.setColor(new Color(10, 18, 30, 210));
+                g2.fillRoundRect(hudX, 14, hudWidth, 34, 16, 16);
+                g2.setColor(new Color(0, 210, 180));
+                g2.drawRoundRect(hudX, 14, hudWidth, 34, 16, 16);
+                g2.drawString(challengeHud, hudX + 16, 36);
+            }
 
             Color skyTop, skyBot;
             if (tornadoActive) {
