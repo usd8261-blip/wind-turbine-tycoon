@@ -557,6 +557,32 @@ public class WindTycoon extends JFrame {
         }
     }
 
+    private enum CampaignTaskMetric {
+        TURBINE_COUNT,
+        ENERGY_GENERATED,
+        CITY_CONTRACTS,
+        ENGINEERS_HIRED
+    }
+
+    private static class CampaignTaskDefinition {
+        final String id;
+        final String title;
+        final String objective;
+        final CampaignTaskMetric metric;
+        final double target;
+        final double reward;
+
+        CampaignTaskDefinition(String id, String title, String objective,
+                               CampaignTaskMetric metric, double target, double reward) {
+            this.id = id;
+            this.title = title;
+            this.objective = objective;
+            this.metric = metric;
+            this.target = target;
+            this.reward = reward;
+        }
+    }
+
     private static class SnowFlake {
         double x, y, speed, size;
         double sway, swaySpeed;
@@ -792,6 +818,17 @@ public class WindTycoon extends JFrame {
                     ChallengeType.EARN_MONEY, 9000, 5000, 6000, 10, 300)
     };
     private final Set<String> completedChallenges = new HashSet<>();
+    private static final CampaignTaskDefinition[] CAMPAIGN_TASKS = {
+            new CampaignTaskDefinition("park_starter", "Расширение парка",
+                    "Размести 3 турбины в любых локациях.", CampaignTaskMetric.TURBINE_COUNT, 3, 1000),
+            new CampaignTaskDefinition("clean_energy", "Чистая энергия",
+                    "Выработай 5 кВт⋅ч энергии.", CampaignTaskMetric.ENERGY_GENERATED, 5, 500),
+            new CampaignTaskDefinition("city_contract", "Заказ мэрии",
+                    "Выполни первый городской контракт.", CampaignTaskMetric.CITY_CONTRACTS, 1, 1500),
+            new CampaignTaskDefinition("first_engineer", "Сервисная команда",
+                    "Найми первого инженера.", CampaignTaskMetric.ENGINEERS_HIRED, 1, 600)
+    };
+    private final Set<String> completedCampaignTasks = new HashSet<>();
     private ChallengeDefinition activeChallenge;
     private int challengeElapsedSeconds;
     private double challengeEnergyProgress;
@@ -802,6 +839,9 @@ public class WindTycoon extends JFrame {
     private JProgressBar challengeProgressBar;
     private final Map<String, JLabel> challengeCardStatuses = new LinkedHashMap<>();
     private final Map<String, JButton> challengeCardButtons = new LinkedHashMap<>();
+    private final Map<String, JLabel> campaignTaskStatuses = new LinkedHashMap<>();
+    private final Map<String, JProgressBar> campaignTaskProgressBars = new LinkedHashMap<>();
+    private final Map<String, JButton> campaignTaskButtons = new LinkedHashMap<>();
     private double totalEnergyGenerated = 0.0;
     private double currentPowerOutput = 0.0;
     private double incomePerSecond = 0.0;
@@ -1173,6 +1213,7 @@ public class WindTycoon extends JFrame {
         loadGame();
         checkOfflineProgress();
         loadChallengeResults();
+        updateCampaignTasks();
         setupTimers();
         MusicPlayer.initAndPlay();
 
@@ -1569,7 +1610,7 @@ public class WindTycoon extends JFrame {
         page.setOpaque(false);
         page.setBorder(BorderFactory.createEmptyBorder(18, 24, 18, 24));
 
-        JLabel heading = new JLabel("🏁 СЦЕНАРИИ И ИСПЫТАНИЯ");
+        JLabel heading = new JLabel("🏁 ИСПЫТАНИЯ И ЗАДАНИЯ");
         heading.setFont(new Font(Font.DIALOG, Font.BOLD, 20));
         heading.setForeground(new Color(225, 238, 255));
         page.add(heading, BorderLayout.NORTH);
@@ -1618,7 +1659,86 @@ public class WindTycoon extends JFrame {
             cards.add(card);
         }
 
-        JScrollPane challengeScroll = new JScrollPane(cards,
+        JPanel tasksHeading = new JPanel(new BorderLayout());
+        tasksHeading.setOpaque(false);
+        JLabel tasksTitle = new JLabel("📌 ЗАДАНИЯ КАМПАНИИ");
+        tasksTitle.setFont(new Font(Font.DIALOG, Font.BOLD, 15));
+        tasksTitle.setForeground(new Color(115, 220, 190));
+        tasksHeading.add(tasksTitle, BorderLayout.CENTER);
+        JLabel tasksHint = new JLabel("Выполняй цели в обычной игре и забирай награды");
+        tasksHint.setFont(new Font(Font.DIALOG, Font.PLAIN, 11));
+        tasksHint.setForeground(new Color(155, 175, 198));
+        tasksHeading.add(tasksHint, BorderLayout.EAST);
+
+        JPanel taskCards = new JPanel(new GridLayout(CAMPAIGN_TASKS.length, 1, 0, 8));
+        taskCards.setOpaque(false);
+        for (CampaignTaskDefinition task : CAMPAIGN_TASKS) {
+            JPanel card = createCardPanel(null, new Color(115, 220, 190));
+            card.setPreferredSize(new Dimension(900, 94));
+            card.setLayout(new BorderLayout(14, 4));
+
+            JPanel taskInfo = new JPanel();
+            taskInfo.setOpaque(false);
+            taskInfo.setLayout(new BoxLayout(taskInfo, BoxLayout.Y_AXIS));
+            JLabel title = new JLabel(task.title);
+            title.setFont(new Font(Font.DIALOG, Font.BOLD, 14));
+            title.setForeground(new Color(235, 243, 255));
+            JLabel status = new JLabel(task.objective);
+            status.setFont(new Font(Font.DIALOG, Font.PLAIN, 11));
+            status.setForeground(new Color(175, 189, 208));
+            campaignTaskStatuses.put(task.id, status);
+            JProgressBar progress = new JProgressBar(0, 100);
+            progress.setStringPainted(true);
+            progress.setString("0%");
+            progress.setForeground(new Color(0, 190, 160));
+            progress.setBackground(new Color(28, 38, 53));
+            progress.setPreferredSize(new Dimension(420, 18));
+            campaignTaskProgressBars.put(task.id, progress);
+            taskInfo.add(title);
+            taskInfo.add(Box.createVerticalStrut(3));
+            taskInfo.add(status);
+            taskInfo.add(Box.createVerticalStrut(4));
+            taskInfo.add(progress);
+
+            JPanel action = new JPanel();
+            action.setOpaque(false);
+            action.setLayout(new BoxLayout(action, BoxLayout.Y_AXIS));
+            JLabel reward = new JLabel("+$" + dfMoney.format(task.reward));
+            reward.setFont(new Font(Font.DIALOG, Font.BOLD, 13));
+            reward.setForeground(new Color(254, 202, 87));
+            reward.setAlignmentX(Component.CENTER_ALIGNMENT);
+            StyledButton claim = new StyledButton("ЗАБРАТЬ", new Color(0, 160, 135), e -> claimCampaignTask(task));
+            claim.setPreferredSize(new Dimension(132, 32));
+            claim.setMaximumSize(new Dimension(132, 32));
+            claim.setAlignmentX(Component.CENTER_ALIGNMENT);
+            campaignTaskButtons.put(task.id, claim);
+            action.add(reward);
+            action.add(Box.createVerticalStrut(6));
+            action.add(claim);
+            card.add(taskInfo, BorderLayout.CENTER);
+            card.add(action, BorderLayout.EAST);
+            taskCards.add(card);
+        }
+
+        JPanel content = new JPanel();
+        content.setOpaque(false);
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        JLabel scenariosTitle = new JLabel("🌪️ СЦЕНАРИИ");
+        scenariosTitle.setFont(new Font(Font.DIALOG, Font.BOLD, 15));
+        scenariosTitle.setForeground(new Color(0, 210, 211));
+        scenariosTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cards.setAlignmentX(Component.LEFT_ALIGNMENT);
+        tasksHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        taskCards.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(scenariosTitle);
+        content.add(Box.createVerticalStrut(8));
+        content.add(cards);
+        content.add(Box.createVerticalStrut(16));
+        content.add(tasksHeading);
+        content.add(Box.createVerticalStrut(8));
+        content.add(taskCards);
+
+        JScrollPane challengeScroll = new JScrollPane(content,
                 JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         challengeScroll.setOpaque(false);
         challengeScroll.getViewport().setOpaque(false);
@@ -1900,6 +2020,10 @@ public class WindTycoon extends JFrame {
                     for (String id : line.substring(10).split(",")) {
                         if (!id.isEmpty()) completedChallenges.add(id);
                     }
+                } else if (line.startsWith("tasksCompleted=")) {
+                    for (String id : line.substring(15).split(",")) {
+                        if (!id.isEmpty()) completedCampaignTasks.add(id);
+                    }
                 }
             }
         } catch (IOException ex) {
@@ -1911,12 +2035,97 @@ public class WindTycoon extends JFrame {
         try (PrintWriter writer = new PrintWriter(new OutputStreamWriter(
                 new FileOutputStream(CHALLENGE_RESULTS_FILE), StandardCharsets.UTF_8))) {
             writer.println("completed=" + String.join(",", completedChallenges));
+            writer.println("tasksCompleted=" + String.join(",", completedCampaignTasks));
         } catch (IOException ex) {
             log("⚠️ Не удалось сохранить результаты испытаний: " + ex.getMessage());
         }
     }
 
     // === ВКЛАДКА 2: ЭНЕРГОБИРЖА & КОНТРАКТЫ ===
+    private double getCampaignTaskProgress(CampaignTaskDefinition task) {
+        switch (task.metric) {
+            case TURBINE_COUNT:
+                int turbineCount = 0;
+                for (Biome biome : Biome.values()) turbineCount += countTurbinesInBiome(biome);
+                return turbineCount;
+            case ENERGY_GENERATED:
+                return totalEnergyGenerated;
+            case CITY_CONTRACTS:
+                return cityContractsCompleted;
+            case ENGINEERS_HIRED:
+                return engineersCount;
+            default:
+                return 0;
+        }
+    }
+
+    private String formatCampaignTaskProgress(CampaignTaskDefinition task, double progress) {
+        switch (task.metric) {
+            case TURBINE_COUNT:
+                return String.format(Locale.US, "%.0f / %.0f турбины", progress, task.target);
+            case ENERGY_GENERATED:
+                return String.format(Locale.US, "%.1f / %.0f кВт⋅ч", progress, task.target);
+            case CITY_CONTRACTS:
+                return String.format(Locale.US, "%.0f / %.0f контракт", progress, task.target);
+            case ENGINEERS_HIRED:
+                return String.format(Locale.US, "%.0f / %.0f инженер", progress, task.target);
+            default:
+                return "";
+        }
+    }
+
+    private void updateCampaignTasks() {
+        if (campaignTaskStatuses.isEmpty()) return;
+        for (CampaignTaskDefinition task : CAMPAIGN_TASKS) {
+            JLabel status = campaignTaskStatuses.get(task.id);
+            JProgressBar bar = campaignTaskProgressBars.get(task.id);
+            JButton button = campaignTaskButtons.get(task.id);
+            if (status == null || bar == null || button == null) continue;
+
+            if (completedCampaignTasks.contains(task.id)) {
+                status.setText("✓ Награда получена");
+                status.setForeground(new Color(46, 204, 113));
+                bar.setValue(100);
+                bar.setString("Выполнено");
+                button.setText("ПОЛУЧЕНО");
+                button.setEnabled(false);
+                continue;
+            }
+            if (activeChallenge != null) {
+                status.setText("Доступно в обычной кампании");
+                status.setForeground(new Color(175, 189, 208));
+                bar.setValue(0);
+                bar.setString("Кампания сохранена на время испытания");
+                button.setText("В КАМПАНИИ");
+                button.setEnabled(false);
+                continue;
+            }
+
+            double progress = getCampaignTaskProgress(task);
+            boolean ready = progress >= task.target;
+            int percent = (int)Math.min(100, Math.floor(progress / task.target * 100.0));
+            status.setText(ready ? "Цель достигнута — забери награду" : formatCampaignTaskProgress(task, progress));
+            status.setForeground(ready ? new Color(46, 204, 113) : new Color(175, 189, 208));
+            bar.setValue(percent);
+            bar.setString(formatCampaignTaskProgress(task, Math.min(progress, task.target)));
+            button.setText(ready ? "ЗАБРАТЬ" : "В ПРОЦЕССЕ");
+            button.setEnabled(ready);
+        }
+    }
+
+    private void claimCampaignTask(CampaignTaskDefinition task) {
+        if (activeChallenge != null || completedCampaignTasks.contains(task.id)
+                || getCampaignTaskProgress(task) < task.target) return;
+        completedCampaignTasks.add(task.id);
+        balance += task.reward;
+        SoundSystem.play("quest");
+        log("Задание выполнено: " + task.title + ". Награда +$" + dfMoney.format(task.reward));
+        saveChallengeResults();
+        lastSaveTime = System.currentTimeMillis();
+        saveGame(false);
+        updateUI();
+    }
+
     private JPanel createMarketTab() {
         JPanel p = new JPanel(new GridLayout(1, 3, 10, 0));
         p.setOpaque(false);
@@ -4867,6 +5076,7 @@ public class WindTycoon extends JFrame {
         }
 
         updateControlButtons();
+        updateCampaignTasks();
     }
 
     // ==========================================
