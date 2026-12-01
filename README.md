@@ -74,22 +74,6 @@ javac -encoding UTF-8 WindTycoon.java
 java -cp . WindTycoon
 ```
 
----
-
-## 📱 Мобильная версия для Android (APK)
-
-В папке [`android/`](android/) реализован нативный легковесный порт игры для Android на чистой Java (Canvas View) с поддержкой сенсорного управления, тактильной отдачи (вибрация), саундтрека, системы эволюции турбин и стабильных 60 FPS.
-
-### 📦 Скачать готовый APK (GitHub Releases)
-Благодаря настроенному GitHub Actions CI/CD, свежие сборки компилируются автоматически:
-* **🤖 Android (.apk)**: скачайте файл `WindTurbineTycoon.apk` из раздела [Releases](https://github.com/usd8261-blip/wind-turbine-tycoon/releases) и установите прямо на смартфон!
-
-### 🤖 Локальная сборка Android APK
-```bash
-cd android
-./gradlew assembleRelease
-```
-Собранный `.apk` создаётся в папке `android/app/build/outputs/apk/release/WindTurbineTycoon.apk`.
 
 ---
 
