@@ -22,26 +22,24 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Compile Java JAR
+      - name: Compile Java JAR with embedded music
         run: |
           javac -encoding UTF-8 WindTycoon.java
           jar cfe WindTycoon.jar WindTycoon *.class
+          jar uf WindTycoon.jar -C . music/bgm.wav -C . music/Midnight_Architecture.wav -C . music/The_Gentle_Ascent.wav -C . music/The_Morning_Projection.wav
 
-      - name: Compile Windows launcher
+      - name: Compile Windows launcher with embedded JAR
         shell: powershell
         run: |
           $csc = (Get-ChildItem -Path "C:\Windows\Microsoft.NET\Framework64\v4.0*" -Filter "csc.exe" -Recurse | Select-Object -First 1).FullName
-          & $csc /target:winexe /out:WindTycoon.exe Launcher.cs
+          & $csc /target:winexe /out:WindTycoon.exe /resource:WindTycoon.jar,WindTycoon.jar Launcher.cs
 
       - name: Package Windows ZIP
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force -Path output\windows | Out-Null
           Copy-Item WindTycoon.exe output\windows\
-          Copy-Item WindTycoon.jar output\windows\
-          Copy-Item run.bat output\windows\
           Copy-Item README.md output\windows\
-          Copy-Item -Recurse music output\windows\music
           Compress-Archive -Path output\windows\* -DestinationPath output\WindTycoon-Windows.zip
           Copy-Item WindTycoon.exe output\WindTycoon.exe
           Copy-Item WindTycoon.jar output\WindTycoon.jar
@@ -86,12 +84,12 @@ jobs:
             - Городской блэкаут: восстановите выработку после аварии.
             - Первый доход: развивайте парк и достигните денежной цели.
 
-            Испытания используют отдельное состояние и не перезаписывают кампанию.
+            Музыкальные треки включены в Java-архив; Windows-лаунчер содержит этот архив внутри себя. Устанавливать отдельную папку с музыкой не нужно. Для запуска требуется Java 17 или 21.
 
             ### Файлы
-            - `WindTycoon-Windows.zip` — игра, лаунчер, Java-архив, музыка и инструкция.
-            - `WindTycoon.exe` — лаунчер Windows.
-            - `WindTycoon.jar` — Java-версия игры.
+            - `WindTycoon-Windows.zip` — Windows-лаунчер и инструкция.
+            - `WindTycoon.exe` — Windows-лаунчер с игрой и музыкой внутри.
+            - `WindTycoon.jar` — Java-версия игры со встроенными музыкальными треками.
           files: |
             release-files/*
         env:

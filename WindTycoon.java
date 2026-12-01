@@ -164,9 +164,14 @@ public class WindTycoon extends JFrame {
         public static class TrackInfo {
             public final String title;
             public final File file;
+            public final String resourcePath;
             public TrackInfo(String title, File file) {
+                this(title, file, null);
+            }
+            public TrackInfo(String title, File file, String resourcePath) {
                 this.title = title;
                 this.file = file;
+                this.resourcePath = resourcePath;
             }
         }
 
@@ -206,7 +211,8 @@ public class WindTycoon extends JFrame {
                     for (File f : list) {
                         boolean alreadyAdded = false;
                         for (TrackInfo t : playlist) {
-                            if (t.file.getAbsolutePath().equalsIgnoreCase(f.getAbsolutePath())) {
+                            if ((t.file != null && t.file.getAbsolutePath().equalsIgnoreCase(f.getAbsolutePath()))
+                                    || (t.resourcePath != null && t.resourcePath.equalsIgnoreCase("music/" + f.getName()))) {
                                 alreadyAdded = true;
                                 break;
                             }
@@ -224,6 +230,11 @@ public class WindTycoon extends JFrame {
             File f = new File(path);
             if (f.exists() && f.length() > 0) {
                 playlist.add(new TrackInfo(title, f));
+            } else {
+                String resourcePath = path.replace('\\', '/');
+                if (MusicPlayer.class.getResource("/" + resourcePath) != null) {
+                    playlist.add(new TrackInfo(title, null, resourcePath));
+                }
             }
         }
 
@@ -248,10 +259,12 @@ public class WindTycoon extends JFrame {
                             try { musicClip.close(); } catch (Exception ignored) {}
                             musicClip = null;
                         }
-                        if (track.file.exists()) {
-                            AudioInputStream ais = AudioSystem.getAudioInputStream(track.file);
+                        AudioInputStream ais = track.file != null
+                                ? AudioSystem.getAudioInputStream(track.file)
+                                : AudioSystem.getAudioInputStream(MusicPlayer.class.getResourceAsStream("/" + track.resourcePath));
+                        try (AudioInputStream closeableStream = ais) {
                             musicClip = AudioSystem.getClip();
-                            musicClip.open(ais);
+                            musicClip.open(closeableStream);
 
                             if (musicClip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
                                 FloatControl gain = (FloatControl) musicClip.getControl(FloatControl.Type.MASTER_GAIN);
@@ -289,7 +302,9 @@ public class WindTycoon extends JFrame {
         }
 
         public static File findMusicFile() {
-            if (!playlist.isEmpty()) return playlist.get(0).file;
+            for (TrackInfo track : playlist) {
+                if (track.file != null) return track.file;
+            }
             File f = new File("music/bgm.wav");
             return f.exists() ? f : null;
         }
@@ -1161,7 +1176,7 @@ public class WindTycoon extends JFrame {
 
         log("🎮 ДОБРО ПОЖАЛОВАТЬ В ОБНОВЛЕННЫЙ WIND TYCOON!");
         log("✨ Включены новые системы: Биомы, Времена года, Пожары, Штаб специалистов и Кросс-сохранения!");
-        if (MusicPlayer.findMusicFile() != null) {
+        if (MusicPlayer.hasTracks()) {
             log("🎵 Фоновая музыка обнаружена и воспроизводится!");
         } else {
             log("🎵 Музыка: закиньте любой аудиофайл в папку 'music' для фонового саундтрека!");
