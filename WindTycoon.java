@@ -956,11 +956,13 @@ public class WindTycoon extends JFrame {
     // Нижняя консоль управления и навигация по вкладкам
     private CardLayout tabCardLayout;
     private JPanel tabCardContainer;
+    private JPanel bottomDeck;
     private StyledButton tabBtnBuild;
     private StyledButton tabBtnMarket;
     private StyledButton tabBtnResearch;
     private StyledButton tabBtnPrestige;
     private StyledButton tabBtnLog;
+    private StyledButton tabBtnChallenges;
     private JLabel tickerLabel;
 
     // Элементы вкладки "Стройка"
@@ -1294,7 +1296,7 @@ public class WindTycoon extends JFrame {
         add(canvas, BorderLayout.CENTER);
 
         // === НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ (BOTTOM DECK) ===
-        JPanel bottomDeck = createBottomDeck();
+        bottomDeck = createBottomDeck();
         add(bottomDeck, BorderLayout.SOUTH);
         updateControlButtons();
         switchTab("BUILD");
@@ -1312,17 +1314,17 @@ public class WindTycoon extends JFrame {
         topBar.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
 
         // Вкладки
-        JPanel tabsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel tabsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
         tabsPanel.setOpaque(false);
 
-        tabBtnBuild = new StyledButton("🔨 СТРОИТЕЛЬСТВО", new Color(46, 204, 113), e -> switchTab("BUILD"));
-        tabBtnMarket = new StyledButton("🔋 ЭНЕРГОБИРЖА", new Color(52, 152, 219), e -> switchTab("MARKET"));
-        tabBtnResearch = new StyledButton("🔬 НАУКА & R&D", new Color(155, 89, 182), e -> switchTab("RESEARCH"));
-        tabBtnPrestige = new StyledButton("👑 ПРЕСТИЖ & СИСТЕМА", new Color(241, 196, 15), e -> switchTab("PRESTIGE"));
-        tabBtnLog = new StyledButton("📋 ЦЕНТР СОБЫТИЙ", new Color(0, 210, 211), e -> switchTab("LOG"));
-        StyledButton tabBtnChallenges = new StyledButton("🏁 ИСПЫТАНИЯ", new Color(0, 190, 160), e -> switchTab("CHALLENGES"));
+        tabBtnBuild = new StyledButton("🔨 СТРОЙКА", new Color(46, 204, 113), e -> switchTab("BUILD"));
+        tabBtnMarket = new StyledButton("🔋 РЫНОК", new Color(52, 152, 219), e -> switchTab("MARKET"));
+        tabBtnResearch = new StyledButton("🔬 НАУКА", new Color(155, 89, 182), e -> switchTab("RESEARCH"));
+        tabBtnPrestige = new StyledButton("👑 ПРЕСТИЖ", new Color(241, 196, 15), e -> switchTab("PRESTIGE"));
+        tabBtnLog = new StyledButton("📋 СОБЫТИЯ", new Color(0, 210, 211), e -> switchTab("LOG"));
+        tabBtnChallenges = new StyledButton("🏁 ИСПЫТАНИЯ", new Color(0, 190, 160), e -> switchTab("CHALLENGES"));
 
-        Dimension tabBtnSize = new Dimension(160, 28);
+        Dimension tabBtnSize = new Dimension(124, 28);
         tabBtnBuild.setPreferredSize(tabBtnSize);
         tabBtnMarket.setPreferredSize(tabBtnSize);
         tabBtnResearch.setPreferredSize(tabBtnSize);
@@ -1367,7 +1369,7 @@ public class WindTycoon extends JFrame {
         tickerLabel = new JLabel("Добро пожаловать в Wind Turbine Tycoon!");
         tickerLabel.setFont(new Font(Font.DIALOG, Font.PLAIN, 11));
         tickerLabel.setForeground(new Color(220, 235, 255));
-        tickerLabel.setPreferredSize(new Dimension(340, 20));
+        tickerLabel.setPreferredSize(new Dimension(150, 20));
 
         tickerBar.add(tickerIcon);
         tickerBar.add(tickerLabel);
@@ -1423,6 +1425,14 @@ public class WindTycoon extends JFrame {
     private void switchTab(String tabName) {
         tabCardLayout.show(tabCardContainer, tabName);
         updateTabButtonStyles(tabName);
+        if (bottomDeck != null) {
+            int height = "CHALLENGES".equals(tabName) ? 530 : 275;
+            if (bottomDeck.getPreferredSize().height != height) {
+                bottomDeck.setPreferredSize(new Dimension(1300, height));
+                bottomDeck.revalidate();
+                revalidate();
+            }
+        }
         SoundSystem.play("click");
     }
 
@@ -1433,6 +1443,7 @@ public class WindTycoon extends JFrame {
         tabBtnResearch.setBaseColor("RESEARCH".equals(activeTab) ? new Color(155, 89, 182) : new Color(32, 42, 56));
         tabBtnPrestige.setBaseColor("PRESTIGE".equals(activeTab) ? new Color(241, 196, 15) : new Color(32, 42, 56));
         tabBtnLog.setBaseColor("LOG".equals(activeTab) ? new Color(0, 210, 211) : new Color(32, 42, 56));
+        tabBtnChallenges.setBaseColor("CHALLENGES".equals(activeTab) ? new Color(0, 190, 160) : new Color(32, 42, 56));
     }
 
     // === ВКЛАДКА 1: СТРОИТЕЛЬСТВО & БИОМЫ ===
@@ -1567,6 +1578,7 @@ public class WindTycoon extends JFrame {
         cards.setOpaque(false);
         for (ChallengeDefinition challenge : CHALLENGES) {
             JPanel card = createCardPanel(null, new Color(0, 210, 211));
+            card.setPreferredSize(new Dimension(900, 118));
             card.setLayout(new BorderLayout(16, 8));
             JLabel title = new JLabel(challenge.title);
             title.setFont(new Font(Font.DIALOG, Font.BOLD, 16));
@@ -1606,7 +1618,13 @@ public class WindTycoon extends JFrame {
             cards.add(card);
         }
 
-        page.add(cards, BorderLayout.CENTER);
+        JScrollPane challengeScroll = new JScrollPane(cards,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        challengeScroll.setOpaque(false);
+        challengeScroll.getViewport().setOpaque(false);
+        challengeScroll.setBorder(BorderFactory.createEmptyBorder());
+        challengeScroll.getVerticalScrollBar().setUnitIncrement(18);
+        page.add(challengeScroll, BorderLayout.CENTER);
         JPanel footer = new JPanel(new BorderLayout(10, 7));
         footer.setOpaque(false);
         challengeStatusLabel = new JLabel("Выберите сценарий. Кампания сохраняется отдельно.");
