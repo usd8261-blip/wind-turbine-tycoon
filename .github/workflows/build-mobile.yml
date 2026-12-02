@@ -83,7 +83,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Install Android SDK
-        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
       - name: Include PC soundtrack
         run: |
           dest=android/app/build/generated/pcMusic/music
