@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: pc-release
+  cancel-in-progress: false
+
 jobs:
   build-pc:
     name: Build Windows PC
@@ -59,8 +63,16 @@ jobs:
 
       - name: Set release tag
         id: vars
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG_NAME="v1.2.0-build-${{ github.run_number }}"
+          set -euo pipefail
+          LATEST=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
+          LATEST=${LATEST:-1.2.0}
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST"
+          TAG_NAME="v$MAJOR.$MINOR.$((10#$PATCH + 1))"
           echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Publish Windows PC release
