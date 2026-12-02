@@ -337,7 +337,9 @@ public class WindTycoon extends JFrame {
         INDUSTRIAL("Гигант ветропарка", 9000.0, 550.0, 68.00, 0.10, new Color(155, 89, 182), new Color(255, 75, 200), "Высокая мощность"),
         OFFSHORE("Офшорный ветряк", 24000.0, 1800.0, 210.00, 0.08, new Color(24, 119, 242), new Color(100, 220, 255), "Морской бриз (+30% в штиль)"),
         SOLAR_HYBRID("Ветро-Солнечный", 55000.0, 4500.0, 560.00, 0.06, new Color(243, 156, 18), new Color(255, 220, 50), "Солнечные батареи днем"),
-        QUANTUM_VAWT("Квантовый VAWT", 140000.0, 12000.0, 1500.00, 0.02, new Color(233, 30, 99), new Color(255, 80, 160), "Вертикальный ротор, мин. износ");
+        QUANTUM_VAWT("Квантовый VAWT", 140000.0, 12000.0, 1500.00, 0.02, new Color(233, 30, 99), new Color(255, 80, 160), "Вертикальный ротор, мин. износ"),
+        MOUNTAIN_GIANT("Горный гигант", 260000.0, 22000.0, 2700.00, 0.035, new Color(52, 73, 94), new Color(149, 165, 166), "+25% мощности и дохода в горах"),
+        STORM_TITAN("Штормовой титан", 480000.0, 38000.0, 4700.00, 0.018, new Color(41, 128, 185), new Color(72, 219, 251), "+20% выработки в шторм, сниженный износ");
 
         final String name;
         final double cost;
@@ -1015,6 +1017,8 @@ public class WindTycoon extends JFrame {
     private StyledButton buildOffshoreBtn;
     private StyledButton buildSolarBtn;
     private StyledButton buildVawtBtn;
+    private StyledButton buildMountainBtn;
+    private StyledButton buildStormBtn;
     private StyledButton repairBtn;
     private StyledButton repairAllBtn;
     private StyledButton extinguishBtn;
@@ -1548,7 +1552,7 @@ public class WindTycoon extends JFrame {
 
         // Колонка 2: Каталог турбин
         JPanel col2 = createCardPanel("🏭 КАТАЛОГ ВЕТРЯКОВ", new Color(46, 204, 113));
-        JPanel buildGrid = new JPanel(new GridLayout(3, 2, 6, 6));
+        JPanel buildGrid = new JPanel(new GridLayout(4, 2, 6, 6));
         buildGrid.setOpaque(false);
 
         buildBasicBtn = new StyledButton("🔨 Малый ($1k)", new Color(46, 204, 113), e -> handleBuildOrUpgrade(TurbineType.BASIC));
@@ -1557,6 +1561,8 @@ public class WindTycoon extends JFrame {
         buildOffshoreBtn = new StyledButton("🌊 Офшор ($24k)", new Color(24, 119, 242), e -> handleBuildOrUpgrade(TurbineType.OFFSHORE));
         buildSolarBtn = new StyledButton("☀️ Гибрид ($55k)", new Color(243, 156, 18), e -> handleBuildOrUpgrade(TurbineType.SOLAR_HYBRID));
         buildVawtBtn = new StyledButton("🌀 VAWT ($140k)", new Color(233, 30, 99), e -> handleBuildOrUpgrade(TurbineType.QUANTUM_VAWT));
+        buildMountainBtn = new StyledButton("🏔️ Горный ($260k)", new Color(52, 73, 94), e -> handleBuildOrUpgrade(TurbineType.MOUNTAIN_GIANT));
+        buildStormBtn = new StyledButton("🌩️ Штормовой ($480k)", new Color(41, 128, 185), e -> handleBuildOrUpgrade(TurbineType.STORM_TITAN));
 
         buildGrid.add(buildBasicBtn);
         buildGrid.add(buildAdvBtn);
@@ -1564,6 +1570,8 @@ public class WindTycoon extends JFrame {
         buildGrid.add(buildOffshoreBtn);
         buildGrid.add(buildSolarBtn);
         buildGrid.add(buildVawtBtn);
+        buildGrid.add(buildMountainBtn);
+        buildGrid.add(buildStormBtn);
         col2.add(buildGrid, BorderLayout.CENTER);
         p.add(col2);
 
@@ -3689,13 +3697,22 @@ public class WindTycoon extends JFrame {
                             kw *= 1.50;
                             turbineIncome *= 1.50;
                         }
+                        if (p.turbine == TurbineType.MOUNTAIN_GIANT && b == Biome.PEAKS) {
+                            kw *= 1.25;
+                            turbineIncome *= 1.25;
+                        }
+                        if (p.turbine == TurbineType.STORM_TITAN && windSpeed > 15.0) {
+                            kw *= 1.20;
+                            turbineIncome *= 1.20;
+                        }
 
                         if (turbineIncome < 1.0) turbineIncome = 1.0;
 
                         currentTotalKw += kw;
                         currentTotalEarnings += turbineIncome;
 
-                        double stormWear = (windSpeed > 15.0) ? 1.8 : 1.0;
+                        double stormWear = (windSpeed > 15.0)
+                                ? (p.turbine == TurbineType.STORM_TITAN ? 1.0 : 1.8) : 1.0;
                         p.durability -= (p.turbine.wearRate / p.level) * stormWear * wearMultiplier;
 
                         // Логика горения
@@ -3859,9 +3876,18 @@ public class WindTycoon extends JFrame {
                     kw *= 0.65 / Math.max(0.01, biomeWind);
                     earnings *= 0.65 / Math.max(0.01, biomeWind);
                 }
+                if (plot.turbine == TurbineType.MOUNTAIN_GIANT && currentBiome == Biome.PEAKS) {
+                    kw *= 1.25;
+                    earnings *= 1.25;
+                }
+                if (plot.turbine == TurbineType.STORM_TITAN && windSpeed > 15.0) {
+                    kw *= 1.20;
+                    earnings *= 1.20;
+                }
                 totalKw += kw;
                 totalIncome += Math.max(1.0, earnings);
-                double stormWear = windSpeed > 15.0 ? 1.8 : 1.0;
+                double stormWear = windSpeed > 15.0
+                        ? (plot.turbine == TurbineType.STORM_TITAN ? 1.0 : 1.8) : 1.0;
                 plot.durability = Math.max(0, plot.durability - plot.turbine.wearRate / plot.level * stormWear);
             }
         }
@@ -4745,12 +4771,16 @@ public class WindTycoon extends JFrame {
             buildOffshoreBtn.setText("🌊 Офшор ($24k)");
             buildSolarBtn.setText("☀️ Гибрид ($55k)");
             buildVawtBtn.setText("🌀 VAWT ($140k)");
+            buildMountainBtn.setText("🏔️ Горный ($260k)");
+            buildStormBtn.setText("🌩️ Штормовой ($480k)");
             buildBasicBtn.setEnabled(false);
             buildAdvBtn.setEnabled(false);
             buildIndBtn.setEnabled(false);
             buildOffshoreBtn.setEnabled(false);
             buildSolarBtn.setEnabled(false);
             buildVawtBtn.setEnabled(false);
+            buildMountainBtn.setEnabled(false);
+            buildStormBtn.setEnabled(false);
             repairBtn.setEnabled(false);
             upgradeBtn.setEnabled(false);
             demolishBtn.setEnabled(false);
@@ -4773,12 +4803,16 @@ public class WindTycoon extends JFrame {
                 buildOffshoreBtn.setText("🌊 Офшор ($24k)");
                 buildSolarBtn.setText("☀️ Гибрид ($55k)");
                 buildVawtBtn.setText("🌀 VAWT ($140k)");
+                buildMountainBtn.setText("🏔️ Горный ($260k)");
+                buildStormBtn.setText("🌩️ Штормовой ($480k)");
                 buildBasicBtn.setEnabled(true);
                 buildAdvBtn.setEnabled(true);
                 buildIndBtn.setEnabled(true);
                 buildOffshoreBtn.setEnabled(true);
                 buildSolarBtn.setEnabled(true);
                 buildVawtBtn.setEnabled(true);
+                buildMountainBtn.setEnabled(true);
+                buildStormBtn.setEnabled(true);
                 repairBtn.setEnabled(false);
                 upgradeBtn.setEnabled(false);
                 demolishBtn.setEnabled(false);
@@ -4809,6 +4843,8 @@ public class WindTycoon extends JFrame {
                 updateGridButtonForEvolution(buildOffshoreBtn, "🌊 Офшор", TurbineType.OFFSHORE, cur);
                 updateGridButtonForEvolution(buildSolarBtn, "☀️ Гибрид", TurbineType.SOLAR_HYBRID, cur);
                 updateGridButtonForEvolution(buildVawtBtn, "🌀 VAWT", TurbineType.QUANTUM_VAWT, cur);
+                updateGridButtonForEvolution(buildMountainBtn, "🏔️ Горный", TurbineType.MOUNTAIN_GIANT, cur);
+                updateGridButtonForEvolution(buildStormBtn, "🌩️ Штормовой", TurbineType.STORM_TITAN, cur);
 
                 boolean canRepair = selectedPlot.durability < 99.5;
                 double repCost = (100.0 - selectedPlot.durability) * 1.5;
@@ -5898,7 +5934,9 @@ public class WindTycoon extends JFrame {
                 double bladeLen = (plot.turbine == TurbineType.BASIC) ? 50.0 :
                                   (plot.turbine == TurbineType.ADVANCED) ? 62.0 :
                                   (plot.turbine == TurbineType.INDUSTRIAL) ? 74.0 :
-                                  (plot.turbine == TurbineType.OFFSHORE) ? 82.0 : 76.0;
+                                  (plot.turbine == TurbineType.OFFSHORE) ? 82.0 :
+                                  (plot.turbine == TurbineType.MOUNTAIN_GIANT) ? 90.0 :
+                                  (plot.turbine == TurbineType.STORM_TITAN) ? 98.0 : 76.0;
 
                 for (int i = 0; i < 3; i++) {
                     g2.rotate(Math.toRadians(120.0));
