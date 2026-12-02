@@ -71,6 +71,7 @@ jobs:
             --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
             | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
           LATEST=${LATEST:-1.2.0}
+          LATEST=$(printf '%s\n' "$LATEST" '1.2.0' | sort -V | tail -n 1)
           IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST"
           TAG_NAME="v$MAJOR.$MINOR.$((10#$PATCH + 1))"
           echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
