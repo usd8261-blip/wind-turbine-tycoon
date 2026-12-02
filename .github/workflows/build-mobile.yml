@@ -28,20 +28,13 @@ jobs:
           jar cfe WindTycoon.jar WindTycoon *.class
           jar uf WindTycoon.jar -C . music/bgm.wav -C . music/Midnight_Architecture.wav -C . music/The_Gentle_Ascent.wav -C . music/The_Morning_Projection.wav
 
-      - name: Compile Windows launcher with embedded JAR
-        shell: powershell
-        run: |
-          $csc = (Get-ChildItem -Path "C:\Windows\Microsoft.NET\Framework64\v4.0*" -Filter "csc.exe" -Recurse | Select-Object -First 1).FullName
-          & $csc /target:winexe /out:WindTycoon.exe /resource:WindTycoon.jar,WindTycoon.jar Launcher.cs
-
       - name: Package Windows ZIP
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force -Path output\windows | Out-Null
-          Copy-Item WindTycoon.exe output\windows\
+          Copy-Item WindTycoon.jar output\windows\
           Copy-Item README.md output\windows\
           Compress-Archive -Path output\windows\* -DestinationPath output\WindTycoon-Windows.zip
-          Copy-Item WindTycoon.exe output\WindTycoon.exe
           Copy-Item WindTycoon.jar output\WindTycoon.jar
 
       - name: Upload PC artifacts
@@ -50,7 +43,6 @@ jobs:
           name: WindTycoon-PC
           path: |
             output/WindTycoon-Windows.zip
-            output/WindTycoon.exe
             output/WindTycoon.jar
           retention-days: 30
 
@@ -84,12 +76,11 @@ jobs:
             - Городской блэкаут: восстановите выработку после аварии.
             - Первый доход: развивайте парк и достигните денежной цели.
 
-            Музыкальные треки включены в Java-архив; Windows-лаунчер содержит этот архив внутри себя. Устанавливать отдельную папку с музыкой не нужно. Для запуска требуется Java 17 или 21.
+            Музыкальные треки включены в Java-архив. Для запуска требуется Java 21.
 
             ### Файлы
-            - `WindTycoon-Windows.zip` — Windows-лаунчер и инструкция.
-            - `WindTycoon.exe` — Windows-лаунчер с игрой и музыкой внутри.
-            - `WindTycoon.jar` — Java-версия игры со встроенными музыкальными треками.
+            - `WindTycoon-Windows.zip` — архив с JAR и инструкцией.
+            - `WindTycoon.jar` — игра со встроенными музыкальными треками; запуск командой `java -jar WindTycoon.jar`.
           files: |
             release-files/*
         env:

@@ -56,20 +56,20 @@
 
 ## 🚀 Как запустить
 
-### Вариант 1: Запуск готового `.exe` (Windows)
-Запустите файл **`WindTycoon.exe`** или файл в папке `dist/WindTycoon/WindTycoon.exe`.
+### Вариант 1: Готовая версия для Windows
+Скачайте `WindTycoon-Windows.zip`, распакуйте архив и запустите JAR-файл. Для этого нужна Java 21.
 
 ### Вариант 2: Запуск через скрипт `run.bat`
 ```bash
 run.bat
 ```
 
-### Вариант 3: Запуск кроссплатформенного `.jar`
+### Вариант 2: Запуск JAR-файла
 ```bash
 java -jar WindTycoon.jar
 ```
 
-### Вариант 4: Компиляция из исходников
+### Вариант 3: Компиляция из исходников
 ```bash
 javac -encoding UTF-8 WindTycoon.java
 java -cp . WindTycoon
