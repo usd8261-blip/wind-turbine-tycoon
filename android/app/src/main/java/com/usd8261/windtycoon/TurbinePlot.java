@@ -44,7 +44,7 @@ public class TurbinePlot {
     public double getEvolutionCost() {
         TurbineType next = getNextEvolutionType();
         if (next == null) return 0;
-        return next.baseCost * 0.9;
+        return next.baseCost - type.baseCost;
     }
 
     public void evolve() {
@@ -88,25 +88,25 @@ public class TurbinePlot {
         // Cut-in speed: 2.5 m/s, rated: 12 m/s, cut-out: 25 m/s
         if (windSpeed < 2.5f || windSpeed > 25.0f) return 0.0f;
 
-        float windFactor = Math.min(1.5f, windSpeed / 10.0f);
-        float levelFactor = 1.0f + (level - 1) * 0.25f;
-        float conditionFactor = condition / 100.0f;
+        float windFactor = Math.min(1f, windSpeed / 15.0f);
+        float levelFactor = 1.0f + (level - 1) * 0.35f;
+        float conditionFactor = condition < 35 ? condition / 35f : 1f;
 
         return type.baseKW * windFactor * levelFactor * conditionFactor * aeroMultiplier;
     }
 
-    public void update(float windSpeed, boolean autoDrones, boolean hasTech, float wearMultiplier) {
+    public void update(float windSpeed, boolean autoDrones, boolean hasTech, float wearMultiplier, float dt) {
         if (isEmpty()) return;
 
         // Rotate blades
         if (!isBroken && !isBurning && windSpeed >= 2.5f) {
             float speed = Math.max(1.0f, windSpeed * 0.6f);
-            bladeAngle = (bladeAngle + speed) % 360.0f;
+            bladeAngle = (bladeAngle + speed * dt * 30) % 360.0f;
         }
 
         // Fire logic
         if (isBurning) {
-            condition = Math.max(0.0f, condition - 0.12f);
+            condition = Math.max(0.0f, condition - 2.5f * dt);
             if (condition <= 0.0f) {
                 isBroken = true;
             }
@@ -122,7 +122,8 @@ public class TurbinePlot {
         }
 
         // Wear and tear
-        float wearRate = 0.003f + (windSpeed > 14.0f ? 0.008f : 0.0f);
+        float[] rates={.04f,.07f,.10f,.08f,.06f,.02f,.035f,.018f};
+        float wearRate = rates[type.ordinal()] / level * dt * (windSpeed > 15 && type != TurbineType.STORM_TITAN ? 1.8f : 1f);
         if (hasTech) wearRate *= 0.4f;
         wearRate *= wearMultiplier;
 
@@ -136,7 +137,7 @@ public class TurbinePlot {
 
         // Auto drone repairs
         if (autoDrones && condition < 95.0f) {
-            condition = Math.min(100.0f, condition + 0.08f);
+            condition = Math.min(100.0f, condition + .5f * dt);
             if (condition > 5.0f) {
                 isBroken = false;
             }

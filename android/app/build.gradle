@@ -10,32 +10,33 @@ android {
         applicationId "com.usd8261.windtycoon"
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0"
+        versionCode((project.findProperty("releaseVersionCode") ?: "20000").toInteger())
+        versionName(project.findProperty("releaseVersionName") ?: "2.0.0")
     }
 
+    def releaseKey = System.getenv('ANDROID_KEYSTORE_PATH')
     signingConfigs {
-        release {
-            // Use the standard default debug key so release APK can be installed immediately by anyone
-            storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        if (releaseKey) {
+            release {
+                storeFile file(releaseKey)
+                storePassword System.getenv('ANDROID_STORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
         }
     }
 
     buildTypes {
-        debug {
-            applicationIdSuffix ""
-            debuggable true
-        }
         release {
             minifyEnabled false
-            // If debug.keystore doesn't exist, fallback to signingConfig signingConfigs.debug
-            signingConfig signingConfigs.debug
+            if (releaseKey) signingConfig signingConfigs.release
         }
     }
 
+    sourceSets {
+        main.assets.srcDir(layout.buildDirectory.dir('generated/pcMusic').get().asFile)
+    }
+    androidResources { noCompress += ["wav"] }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

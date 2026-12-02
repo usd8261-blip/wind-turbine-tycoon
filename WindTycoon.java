@@ -998,7 +998,9 @@ public class WindTycoon extends JFrame {
     // Нижняя консоль управления и навигация по вкладкам
     private CardLayout tabCardLayout;
     private JPanel tabCardContainer;
-    private JPanel bottomDeck;
+    private static final Color UI_BACKGROUND = new Color(0x0B1220);
+    private static final Color UI_CARD = new Color(0x142237);
+    private static final Color UI_ACCENT = new Color(0x63DFC9);
     private StyledButton tabBtnBuild;
     private StyledButton tabBtnMarket;
     private StyledButton tabBtnResearch;
@@ -1257,7 +1259,7 @@ public class WindTycoon extends JFrame {
         pill.setOpaque(false);
         pill.setBorder(BorderFactory.createEmptyBorder(1, 8, 1, 8));
 
-        JLabel titleTag = new JLabel("📻 JUKEBOX:");
+        JLabel titleTag = new JLabel("Музыка");
         titleTag.setFont(new Font(Font.DIALOG, Font.BOLD, 10));
         titleTag.setForeground(new Color(0, 210, 211));
 
@@ -1312,9 +1314,9 @@ public class WindTycoon extends JFrame {
 
     private void initComponents() {
         // === ВЕРХНИЙ HUD (STATUS PILLS) ===
-        JPanel topHud = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 7));
-        topHud.setBackground(new Color(15, 19, 27));
-        topHud.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
+        JPanel topHud = new JPanel(new GridLayout(1, 0, 8, 0));
+        topHud.setBackground(UI_BACKGROUND);
+        topHud.setBorder(BorderFactory.createEmptyBorder(2, 14, 10, 14));
 
         topHud.add(createHudPill("💰 Баланс", balanceVal = new JLabel("$1,500.00"), new Color(46, 204, 113)));
         topHud.add(createHudPill("💨 Ветер", windVal = new JLabel("8.5 м/с • Бриз 🍃"), new Color(0, 210, 211)));
@@ -1325,11 +1327,19 @@ public class WindTycoon extends JFrame {
         topHud.add(createHudPill("👑 Престиж", rebirthBadge = new JLabel("R0 (x1.0)"), new Color(241, 196, 15)));
         topHud.add(createHudPill("🕒 Время", timeBadge = new JLabel("☀️ День"), new Color(255, 234, 167)));
 
-        JPanel jukeboxPill = createJukeboxPill();
-        topHud.add(jukeboxPill);
-
-        add(topHud, BorderLayout.NORTH);
-
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(UI_BACKGROUND);
+        JPanel titleBar = new JPanel(new BorderLayout(12, 0));
+        titleBar.setOpaque(false);
+        titleBar.setBorder(BorderFactory.createEmptyBorder(10, 16, 8, 16));
+        JLabel brand = new JLabel("WIND / TYCOON");
+        brand.setFont(new Font(Font.DIALOG, Font.BOLD, 21));
+        brand.setForeground(new Color(0xEAF2FF));
+        titleBar.add(brand, BorderLayout.WEST);
+        titleBar.add(createJukeboxPill(), BorderLayout.EAST);
+        header.add(titleBar, BorderLayout.NORTH);
+        header.add(topHud, BorderLayout.CENTER);
+        add(header, BorderLayout.NORTH);
         // === ИГРОВОЙ КАНВАС ===
         canvas = new GameCanvas();
         canvas.addMouseListener(new MouseAdapter() {
@@ -1338,19 +1348,28 @@ public class WindTycoon extends JFrame {
                 handleCanvasClick(e.getX(), e.getY());
             }
         });
-        add(canvas, BorderLayout.CENTER);
+
 
         // === НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ (BOTTOM DECK) ===
-        bottomDeck = createBottomDeck();
-        add(bottomDeck, BorderLayout.SOUTH);
+        JPanel bottomDeck = createBottomDeck();
+        canvas.setMinimumSize(new Dimension(0, 220));
+        bottomDeck.setMinimumSize(new Dimension(0, 260));
+        JSplitPane workspace = new JSplitPane(JSplitPane.VERTICAL_SPLIT, canvas, bottomDeck);
+        workspace.setContinuousLayout(true);
+        workspace.setResizeWeight(1.0);
+        workspace.setDividerSize(8);
+        workspace.setBorder(null);
+        workspace.setBackground(UI_BACKGROUND);
+        workspace.getAccessibleContext().setAccessibleName("Размер карты и панели управления");
+        add(workspace, BorderLayout.CENTER);
         updateControlButtons();
         switchTab("BUILD");
     }
 
     private JPanel createBottomDeck() {
         JPanel deck = new JPanel(new BorderLayout());
-        deck.setPreferredSize(new Dimension(1300, 275));
-        deck.setBackground(new Color(15, 18, 25));
+        deck.setPreferredSize(new Dimension(1100, 306));
+        deck.setBackground(UI_BACKGROUND);
         deck.setBorder(BorderFactory.createMatteBorder(2, 0, 0, 0, new Color(38, 48, 66)));
 
         // 1. Верхняя панель: Переключатели вкладок + Интерактивный новостной тикер
@@ -1359,17 +1378,17 @@ public class WindTycoon extends JFrame {
         topBar.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
 
         // Вкладки
-        JPanel tabsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
+        JPanel tabsPanel = new JPanel(new GridLayout(1, 0, 6, 0));
         tabsPanel.setOpaque(false);
 
-        tabBtnBuild = new StyledButton("🔨 СТРОЙКА", new Color(46, 204, 113), e -> switchTab("BUILD"));
-        tabBtnMarket = new StyledButton("🔋 РЫНОК", new Color(52, 152, 219), e -> switchTab("MARKET"));
-        tabBtnResearch = new StyledButton("🔬 НАУКА", new Color(155, 89, 182), e -> switchTab("RESEARCH"));
-        tabBtnPrestige = new StyledButton("👑 ПРЕСТИЖ", new Color(241, 196, 15), e -> switchTab("PRESTIGE"));
-        tabBtnLog = new StyledButton("📋 СОБЫТИЯ", new Color(0, 210, 211), e -> switchTab("LOG"));
-        tabBtnChallenges = new StyledButton("🏁 ИСПЫТАНИЯ", new Color(0, 190, 160), e -> switchTab("CHALLENGES"));
+        tabBtnBuild = new StyledButton("Парк", new Color(46, 204, 113), e -> switchTab("BUILD"));
+        tabBtnMarket = new StyledButton("Биржа", new Color(52, 152, 219), e -> switchTab("MARKET"));
+        tabBtnResearch = new StyledButton("Наука", new Color(155, 89, 182), e -> switchTab("RESEARCH"));
+        tabBtnPrestige = new StyledButton("Компания", new Color(241, 196, 15), e -> switchTab("PRESTIGE"));
+        tabBtnLog = new StyledButton("События", new Color(0, 210, 211), e -> switchTab("LOG"));
+        tabBtnChallenges = new StyledButton("Испытания", new Color(0, 190, 160), e -> switchTab("CHALLENGES"));
 
-        Dimension tabBtnSize = new Dimension(124, 28);
+        Dimension tabBtnSize = new Dimension(117, 36);
         tabBtnBuild.setPreferredSize(tabBtnSize);
         tabBtnMarket.setPreferredSize(tabBtnSize);
         tabBtnResearch.setPreferredSize(tabBtnSize);
@@ -1407,7 +1426,7 @@ public class WindTycoon extends JFrame {
             }
         });
 
-        JLabel tickerIcon = new JLabel("📢 ПОСЛЕДНЕЕ:");
+        JLabel tickerIcon = new JLabel("События");
         tickerIcon.setFont(new Font(Font.DIALOG, Font.BOLD, 10));
         tickerIcon.setForeground(new Color(254, 202, 87));
 
@@ -1419,7 +1438,7 @@ public class WindTycoon extends JFrame {
         tickerBar.add(tickerIcon);
         tickerBar.add(tickerLabel);
 
-        topBar.add(tabsPanel, BorderLayout.WEST);
+        topBar.add(tabsPanel, BorderLayout.CENTER);
         topBar.add(tickerBar, BorderLayout.EAST);
 
         deck.add(topBar, BorderLayout.NORTH);
@@ -1447,7 +1466,7 @@ public class WindTycoon extends JFrame {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(new Color(22, 27, 38));
+                g2.setColor(UI_CARD);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
                 g2.setColor(new Color(40, 50, 68));
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
@@ -1470,28 +1489,19 @@ public class WindTycoon extends JFrame {
     private void switchTab(String tabName) {
         tabCardLayout.show(tabCardContainer, tabName);
         updateTabButtonStyles(tabName);
-        if (bottomDeck != null) {
-            int height = "CHALLENGES".equals(tabName) ? 530 : 275;
-            if (bottomDeck.getPreferredSize().height != height) {
-                bottomDeck.setPreferredSize(new Dimension(1300, height));
-                bottomDeck.revalidate();
-                revalidate();
-            }
-        }
         SoundSystem.play("click");
     }
 
     private void updateTabButtonStyles(String activeTab) {
-        if (tabBtnBuild == null) return;
-        tabBtnBuild.setBaseColor("BUILD".equals(activeTab) ? new Color(46, 204, 113) : new Color(32, 42, 56));
-        tabBtnMarket.setBaseColor("MARKET".equals(activeTab) ? new Color(52, 152, 219) : new Color(32, 42, 56));
-        tabBtnResearch.setBaseColor("RESEARCH".equals(activeTab) ? new Color(155, 89, 182) : new Color(32, 42, 56));
-        tabBtnPrestige.setBaseColor("PRESTIGE".equals(activeTab) ? new Color(241, 196, 15) : new Color(32, 42, 56));
-        tabBtnLog.setBaseColor("LOG".equals(activeTab) ? new Color(0, 210, 211) : new Color(32, 42, 56));
-        tabBtnChallenges.setBaseColor("CHALLENGES".equals(activeTab) ? new Color(0, 190, 160) : new Color(32, 42, 56));
+        StyledButton[] buttons = {tabBtnBuild, tabBtnMarket, tabBtnResearch, tabBtnPrestige, tabBtnLog, tabBtnChallenges};
+        String[] tabs = {"BUILD", "MARKET", "RESEARCH", "PRESTIGE", "LOG", "CHALLENGES"};
+        for (int i = 0; i < tabs.length; i++) {
+            boolean selected = tabs[i].equals(activeTab);
+            buttons[i].setBaseColor(selected ? UI_ACCENT : new Color(0x19283F));
+            buttons[i].setFont(new Font(Font.DIALOG, Font.BOLD, 13));
+            buttons[i].getAccessibleContext().setAccessibleDescription(selected ? "Текущая вкладка" : "Открыть вкладку");
+        }
     }
-
-    // === ВКЛАДКА 1: СТРОИТЕЛЬСТВО & БИОМЫ ===
     private JPanel createBuildTab() {
         JPanel p = new JPanel(new GridLayout(1, 3, 10, 0));
         p.setOpaque(false);
@@ -2563,7 +2573,7 @@ public class WindTycoon extends JFrame {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(new Color(28, 34, 46));
+                g2.setColor(UI_CARD);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
                 g2.setColor(new Color(46, 56, 74));
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
@@ -2575,11 +2585,11 @@ public class WindTycoon extends JFrame {
         pill.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
 
         JLabel titleLbl = new JLabel(title);
-        titleLbl.setFont(new Font(Font.DIALOG, Font.BOLD, 9));
+        titleLbl.setFont(new Font(Font.DIALOG, Font.PLAIN, 11));
         titleLbl.setForeground(accentColor);
         titleLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        valueLabel.setFont(new Font(Font.DIALOG, Font.BOLD, 11));
+        valueLabel.setFont(new Font(Font.DIALOG, Font.BOLD, 13));
         valueLabel.setForeground(Color.WHITE);
         valueLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
@@ -2634,7 +2644,7 @@ public class WindTycoon extends JFrame {
                 g2.drawRoundRect(0, 0, w - 1, h - 3, 7, 7);
                 setForeground(new Color(115, 128, 145));
             } else {
-                setForeground(Color.WHITE);
+                setForeground((baseColor.getRed() * 299 + baseColor.getGreen() * 587 + baseColor.getBlue() * 114) >= 145000 ? new Color(0x092426) : Color.WHITE);
                 Color shadowColor = new Color(
                         Math.max(0, baseColor.getRed() - 60),
                         Math.max(0, baseColor.getGreen() - 60),
@@ -5813,199 +5823,94 @@ public class WindTycoon extends JFrame {
         }
 
         private void drawTurbine3D(Graphics2D g2, int cx, int baseCy, Plot plot, boolean isNight) {
-            int mastH = 86;
+            Graphics2D m = (Graphics2D) g2.create();
+            m.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int tier = plot.turbine.ordinal();
+            int mastH = 72 + Math.min(tier, 6) * 3;
             int hubCy = baseCy - mastH;
-
+            Color accent = currentSkin == TurbineSkin.CLASSIC ? plot.turbine.neonColor : currentSkin.accentColor;
+            Color light = isNight ? currentSkin.mastLight.darker() : currentSkin.mastLight;
+            Color dark = isNight ? currentSkin.mastDark.darker() : currentSkin.mastDark;
+            m.setColor(new Color(10, 20, 35, 60));
+            m.fillOval(cx - 32, baseCy - 3, 83, 16);
+            m.setColor(new Color(64, 80, 95)); m.fillRoundRect(cx - 24, baseCy - 10, 48, 14, 6, 6);
+            m.setPaint(new GradientPaint(cx, baseCy - 15, new Color(195, 207, 216), cx, baseCy, new Color(91, 108, 126)));
+            m.fillOval(cx - 24, baseCy - 15, 48, 13);
+            m.setColor(accent); m.drawOval(cx - 21, baseCy - 12, 42, 8);
             if (plot.turbine == TurbineType.OFFSHORE || currentBiome == Biome.OCEAN) {
-                g2.setColor(new Color(0, 119, 182, 160));
-                g2.fillOval(cx - 36, baseCy - 12, 72, 24);
-                g2.setColor(new Color(0, 180, 216, 220));
-                g2.drawOval(cx - 36, baseCy - 12, 72, 24);
-
-                g2.setColor(new Color(241, 196, 15));
-                g2.fillRect(cx - 24, baseCy - 8, 48, 6);
-                g2.setColor(new Color(212, 143, 0));
-                g2.setStroke(new BasicStroke(2.0f));
-                g2.drawLine(cx - 18, baseCy - 2, cx - 10, baseCy + 8);
-                g2.drawLine(cx + 18, baseCy - 2, cx + 10, baseCy + 8);
-            } else if (plot.turbine == TurbineType.SOLAR_HYBRID) {
-                g2.setColor(new Color(25, 45, 80));
-                g2.fillRoundRect(cx - 32, baseCy - 10, 64, 18, 6, 6);
-                g2.setColor(new Color(52, 152, 219));
-                g2.drawRoundRect(cx - 32, baseCy - 10, 64, 18, 6, 6);
-
-                g2.setColor(new Color(241, 196, 15, 180));
-                g2.drawLine(cx - 28, baseCy - 1, cx + 28, baseCy - 1);
-                g2.drawLine(cx - 10, baseCy - 9, cx - 10, baseCy + 7);
-                g2.drawLine(cx + 10, baseCy - 9, cx + 10, baseCy + 7);
-            } else {
-                g2.setColor(isNight ? new Color(70, 80, 95) : new Color(130, 140, 150));
-                g2.fillOval(cx - 28, baseCy - 8, 56, 16);
-                g2.setColor(isNight ? new Color(110, 120, 135) : new Color(190, 200, 210));
-                g2.fillOval(cx - 26, baseCy - 11, 52, 14);
+                m.setColor(new Color(237, 177, 64)); m.fillRoundRect(cx - 29, baseCy - 5, 58, 4, 2, 2);
+                m.setStroke(new BasicStroke(2));
+                m.drawLine(cx - 24, baseCy - 5, cx - 24, baseCy - 20);
+                m.drawLine(cx + 24, baseCy - 5, cx + 24, baseCy - 20);
+                m.drawLine(cx - 24, baseCy - 20, cx + 24, baseCy - 20);
             }
-
+            if (plot.turbine == TurbineType.SOLAR_HYBRID) {
+                for (int side : new int[]{-1, 1}) {
+                    int x = cx + side * 34;
+                    m.setPaint(new GradientPaint(x, baseCy - 25, new Color(52, 126, 181), x, baseCy - 9, new Color(15, 41, 79)));
+                    m.fillRoundRect(x - 13, baseCy - 25, 26, 17, 3, 3);
+                    m.setColor(new Color(121, 190, 225)); m.drawRoundRect(x - 13, baseCy - 25, 26, 17, 3, 3);
+                    m.drawLine(x, baseCy - 25, x, baseCy - 8); m.drawLine(x - 13, baseCy - 17, x + 13, baseCy - 17);
+                }
+            }
             Path2D mast = new Path2D.Double();
-            mast.moveTo(cx - 8, baseCy - 4);
-            mast.lineTo(cx + 8, baseCy - 4);
-            mast.lineTo(cx + 3, hubCy);
-            mast.lineTo(cx - 3, hubCy);
-            mast.closePath();
-
-            Color mastColor1 = currentSkin.mastLight;
-            Color mastColor2 = currentSkin.mastDark;
-            if (isNight && currentSkin == TurbineSkin.CLASSIC) {
-                mastColor1 = new Color(150, 165, 185);
-                mastColor2 = new Color(80, 95, 115);
+            mast.moveTo(cx - 8, baseCy - 9); mast.lineTo(cx + 8, baseCy - 9);
+            mast.lineTo(cx + 3, hubCy); mast.lineTo(cx - 3, hubCy); mast.closePath();
+            m.setPaint(new LinearGradientPaint(cx - 8, 0, cx + 8, 0, new float[]{0f, .35f, .65f, 1f}, new Color[]{dark, light, light, dark}));
+            m.fill(mast); m.setColor(dark); m.setStroke(new BasicStroke(1)); m.draw(mast);
+            for (int y = baseCy - 30; y > hubCy + 10; y -= 22) m.drawLine(cx - 4, y, cx + 4, y);
+            m.fillRoundRect(cx - 3, baseCy - 24, 6, 12, 3, 3);
+            if (plot.turbine == TurbineType.MOUNTAIN_GIANT || plot.turbine == TurbineType.STORM_TITAN) {
+                m.setStroke(new BasicStroke(2.5f));
+                m.drawLine(cx - 18, baseCy - 9, cx - 3, hubCy + 14);
+                m.drawLine(cx + 18, baseCy - 9, cx + 3, hubCy + 14);
+                m.drawLine(cx - 12, baseCy - 35, cx + 8, baseCy - 55);
+                m.drawLine(cx + 12, baseCy - 35, cx - 8, baseCy - 55);
             }
-
-            GradientPaint mastShading = new GradientPaint(
-                    cx - 8, baseCy, mastColor1,
-                    cx + 8, baseCy, mastColor2
-            );
-            g2.setPaint(mastShading);
-            g2.fill(mast);
-
-            Color mastBorder = (currentSkin == TurbineSkin.CYBERPUNK) ? currentSkin.neonGlow :
-                               (currentSkin == TurbineSkin.GOLD) ? new Color(212, 175, 55) :
-                               (currentSkin == TurbineSkin.STEAMPUNK) ? new Color(139, 69, 19) :
-                               (isNight ? new Color(75, 90, 110) : new Color(135, 150, 165));
-            g2.setColor(mastBorder);
-            g2.setStroke(new BasicStroke(1.2f));
-            g2.draw(mast);
-
-            if (currentSkin == TurbineSkin.STEAMPUNK) {
-                g2.setColor(new Color(241, 196, 15));
-                for (int ry = baseCy - 10; ry > hubCy + 8; ry -= 12) {
-                    g2.fillOval(cx - 4, ry, 2, 2);
-                    g2.fillOval(cx + 2, ry, 2, 2);
-                }
-            } else if (currentSkin == TurbineSkin.CYBERPUNK) {
-                g2.setColor(currentSkin.accentColor);
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawLine(cx, baseCy - 6, cx, hubCy + 4);
+            if (isNight || currentSkin == TurbineSkin.CYBERPUNK) {
+                m.setColor(accent); m.setStroke(new BasicStroke(1.3f)); m.drawLine(cx - 2, baseCy - 29, cx - 2, hubCy + 12);
             }
-
             if (plot.turbine == TurbineType.QUANTUM_VAWT) {
-                g2.setColor(new Color(40, 45, 60));
-                g2.fillRoundRect(cx - 14, hubCy + 20, 28, 16, 6, 6);
-
-                double rotAngle = Math.toRadians(plot.bladeAngle);
-                int helixH = 70;
-                int helixTopY = hubCy - 20;
-
-                g2.setColor(new Color(255, 80, 160, isNight ? 220 : 180));
-                g2.setStroke(new BasicStroke(3.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-
-                for (int side = -1; side <= 1; side += 2) {
-                    Path2D helix = new Path2D.Double();
-                    for (int step = 0; step <= 20; step++) {
-                        double t = step / 20.0;
-                        double curY = helixTopY + t * helixH;
-                        double curX = cx + Math.sin(rotAngle + t * Math.PI * 2) * 26.0 * side;
-                        if (step == 0) helix.moveTo(curX, curY);
-                        else helix.lineTo(curX, curY);
+                int top = hubCy - 22;
+                m.setColor(light); m.setStroke(new BasicStroke(3)); m.drawLine(cx, top, cx, top + 70);
+                for (int side = 0; side < 3; side++) {
+                    Path2D ribbon = new Path2D.Double();
+                    for (int i = 0; i <= 30; i++) {
+                        double t = i / 30.0;
+                        double x = cx + Math.sin(Math.toRadians(plot.bladeAngle) + side * Math.PI * 2 / 3 + t * Math.PI) * 24;
+                        if (i == 0) ribbon.moveTo(x, top); else ribbon.lineTo(x, top + t * 70);
                     }
-                    g2.draw(helix);
+                    m.setColor(dark); m.setStroke(new BasicStroke(8, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); m.draw(ribbon);
+                    m.setColor(accent); m.setStroke(new BasicStroke(4, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); m.draw(ribbon);
                 }
-
-                g2.setColor(new Color(255, 255, 255, 230));
-                g2.setStroke(new BasicStroke(2.0f));
-                g2.drawLine(cx, helixTopY, cx, helixTopY + helixH);
-
+                m.setColor(light); m.fillOval(cx - 27, top - 3, 54, 7); m.fillOval(cx - 27, top + 67, 54, 7);
             } else {
-                g2.setColor(isNight ? new Color(150, 165, 185) : new Color(235, 242, 250));
-                g2.fillRoundRect(cx - 11, hubCy - 7, 22, 14, 6, 6);
-                g2.setColor(plot.turbine.themeColor);
-                g2.fillRect(cx - 11, hubCy - 2, 22, 4);
-
-                boolean beaconOn = (System.currentTimeMillis() / 450) % 2 == 0;
-                if (beaconOn) {
-                    g2.setColor(new Color(255, 75, 75, isNight ? 220 : 140));
-                    g2.fillOval(cx - 6, hubCy - 15, 12, 12);
-                    g2.setColor(new Color(255, 40, 40));
-                    g2.fillOval(cx - 3, hubCy - 12, 6, 6);
-                }
-
-                AffineTransform oldTx = g2.getTransform();
-                g2.translate(cx, hubCy);
-                g2.rotate(Math.toRadians(plot.bladeAngle));
-
-                double bladeLen = (plot.turbine == TurbineType.BASIC) ? 50.0 :
-                                  (plot.turbine == TurbineType.ADVANCED) ? 62.0 :
-                                  (plot.turbine == TurbineType.INDUSTRIAL) ? 74.0 :
-                                  (plot.turbine == TurbineType.OFFSHORE) ? 82.0 :
-                                  (plot.turbine == TurbineType.MOUNTAIN_GIANT) ? 90.0 :
-                                  (plot.turbine == TurbineType.STORM_TITAN) ? 98.0 : 76.0;
-
+                m.setPaint(new GradientPaint(cx, hubCy - 10, light, cx, hubCy + 9, dark));
+                m.fillRoundRect(cx - 13, hubCy - 10, 36, 19, 12, 12);
+                m.setColor(dark); m.drawRoundRect(cx - 13, hubCy - 10, 36, 19, 12, 12);
+                for (int x = 9; x <= 17; x += 4) m.drawLine(cx + x, hubCy + 1, cx + x, hubCy + 6);
+                m.setColor(accent); m.fillRoundRect(cx + 5, hubCy - 7, 13, 3, 3, 3);
+                m.setColor(new Color(242, 94, 80)); m.fillOval(cx + 10, hubCy - 14, 4, 4);
+                m.translate(cx - 5, hubCy); m.rotate(Math.toRadians(plot.bladeAngle));
+                double radius = 43 + Math.min(tier, 7) * 4;
                 for (int i = 0; i < 3; i++) {
-                    g2.rotate(Math.toRadians(120.0));
+                    m.rotate(Math.PI * 2 / 3);
                     Path2D blade = new Path2D.Double();
-                    blade.moveTo(-3, 0);
-                    blade.curveTo(-5, -bladeLen * 0.45, -4, -bladeLen * 0.85, 0, -bladeLen);
-                    blade.curveTo(4, -bladeLen * 0.85, 5, -bladeLen * 0.45, 3, 0);
-                    blade.closePath();
-
-                    if (currentSkin == TurbineSkin.CYBERPUNK) {
-                        g2.setColor(new Color(18, 22, 32));
-                        g2.fill(blade);
-                        g2.setColor(currentSkin.neonGlow);
-                        g2.setStroke(new BasicStroke(1.8f));
-                        g2.draw(blade);
-                        g2.setColor(currentSkin.accentColor);
-                        g2.fillOval(-3, -(int)bladeLen, 6, 7);
-                    } else if (currentSkin == TurbineSkin.GOLD) {
-                        g2.setColor(new Color(255, 215, 0));
-                        g2.fill(blade);
-                        g2.setColor(new Color(255, 245, 160));
-                        g2.setStroke(new BasicStroke(1.2f));
-                        g2.draw(blade);
-                        g2.setColor(new Color(255, 255, 255));
-                        g2.fillOval(-2, -(int)bladeLen + 2, 4, 5);
-                    } else if (currentSkin == TurbineSkin.STEAMPUNK) {
-                        g2.setColor(new Color(184, 115, 51));
-                        g2.fill(blade);
-                        g2.setColor(new Color(243, 156, 18));
-                        g2.setStroke(new BasicStroke(1.2f));
-                        g2.draw(blade);
-                        g2.setColor(new Color(139, 69, 19));
-                        g2.fillOval(-2, -(int)bladeLen + 1, 4, 6);
-                    } else {
-                        if (isNight) {
-                            g2.setColor(new Color(30, 40, 55));
-                            g2.fill(blade);
-
-                            g2.setColor(new Color(plot.turbine.neonColor.getRed(), plot.turbine.neonColor.getGreen(), plot.turbine.neonColor.getBlue(), 90));
-                            g2.setStroke(new BasicStroke(4.0f));
-                            g2.draw(blade);
-
-                            g2.setColor(plot.turbine.neonColor);
-                            g2.setStroke(new BasicStroke(1.8f));
-                            g2.draw(blade);
-
-                            g2.fillOval(-3, -(int)bladeLen, 6, 9);
-                        } else {
-                            g2.setColor(new Color(255, 255, 255));
-                            g2.fill(blade);
-                            g2.setColor(new Color(185, 195, 210));
-                            g2.setStroke(new BasicStroke(1.0f));
-                            g2.draw(blade);
-
-                            g2.setColor(plot.turbine.themeColor);
-                            g2.fillOval(-3, -(int)bladeLen, 6, 10);
-                        }
-                    }
+                    blade.moveTo(-2, -4);
+                    blade.curveTo(-9, -radius * .23, -8, -radius * .46, -3, -radius * .73);
+                    blade.quadTo(0, -radius * .94, 3, -radius);
+                    blade.quadTo(6, -radius * .97, 5, -radius * .85);
+                    blade.curveTo(4, -radius * .45, 5, -radius * .22, 3, -5); blade.closePath();
+                    m.setPaint(new GradientPaint(-6, 0, light.brighter(), 6, 0, dark)); m.fill(blade);
+                    m.setColor(dark); m.setStroke(new BasicStroke(.8f)); m.draw(blade);
+                    Shape clip = m.getClip(); m.clip(blade);
+                    m.setColor(accent); m.fillRect(-10, -(int)radius + 7, 24, 5); m.setClip(clip);
                 }
-
-                g2.setColor(isNight ? new Color(160, 180, 205) : new Color(225, 235, 245));
-                g2.fillOval(-6, -6, 12, 12);
-                g2.setColor(new Color(100, 115, 135));
-                g2.setStroke(new BasicStroke(1.2f));
-                g2.drawOval(-6, -6, 12, 12);
-
-                g2.setTransform(oldTx);
+                m.setPaint(new GradientPaint(-8, -8, light.brighter(), 7, 7, dark)); m.fillOval(-8, -8, 16, 16);
+                m.setColor(dark); m.drawOval(-8, -8, 16, 16);
+                m.setColor(accent); m.fillOval(-3, -3, 6, 6);
             }
-
+            m.dispose();
             int barW = 58;
             int barH = 7;
             int barX = cx - barW / 2;

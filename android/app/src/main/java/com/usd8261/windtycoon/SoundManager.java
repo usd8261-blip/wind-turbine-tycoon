@@ -12,41 +12,34 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class SoundManager {
-    private static SoundManager instance;
     private final Context context;
     private MediaPlayer bgmPlayer;
     private Vibrator vibrator;
     private final ExecutorService soundExecutor = Executors.newSingleThreadExecutor();
     private boolean soundEnabled = true;
 
-    private SoundManager(Context context) {
+    public SoundManager(Context context) {
         this.context = context.getApplicationContext();
         try {
             vibrator = (Vibrator) this.context.getSystemService(Context.VIBRATOR_SERVICE);
         } catch (Exception ignored) {}
-        initBgm();
+        soundEnabled = this.context.getSharedPreferences("audio", 0).getBoolean("enabled", true); initBgm();
     }
 
-    public static synchronized SoundManager getInstance(Context context) {
-        if (instance == null) {
-            instance = new SoundManager(context);
-        }
-        return instance;
-    }
-
+    private int trackIndex;
+    private final String[] tracks = {"bgm.wav", "Midnight_Architecture.wav", "The_Gentle_Ascent.wav", "The_Morning_Projection.wav"};
+    public String trackName() { return tracks[trackIndex].replace("_", " ").replace(".wav", ""); }
+    public void nextTrack() { trackIndex = (trackIndex + 1) % tracks.length; soundEnabled = this.context.getSharedPreferences("audio", 0).getBoolean("enabled", true); initBgm(); startMusic(); }
     private void initBgm() {
-        try {
-            int rawId = context.getResources().getIdentifier("bg_music", "raw", context.getPackageName());
-            if (rawId != 0) {
-                bgmPlayer = MediaPlayer.create(context, rawId);
-                if (bgmPlayer != null) {
-                    bgmPlayer.setLooping(true);
-                    bgmPlayer.setVolume(0.45f, 0.45f);
-                }
-            }
-        } catch (Exception ignored) {}
+        if (bgmPlayer != null) { bgmPlayer.release(); bgmPlayer = null; }
+        try (android.content.res.AssetFileDescriptor file = context.getAssets().openFd("music/" + tracks[trackIndex])) {
+            MediaPlayer player = new MediaPlayer();
+            bgmPlayer = player;
+            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            player.setDataSource(file.getFileDescriptor(), file.getStartOffset(), file.getLength());
+            player.setLooping(true); player.setVolume(.45f, .45f); player.prepare();
+        } catch (Exception ex) { android.util.Log.e("WindTycoon", "Music load failed", ex); if (bgmPlayer != null) { bgmPlayer.release(); bgmPlayer = null; } }
     }
-
     public void startMusic() {
         if (bgmPlayer != null && !bgmPlayer.isPlaying() && soundEnabled) {
             try {
@@ -64,7 +57,7 @@ public class SoundManager {
     }
 
     public void toggleSound() {
-        soundEnabled = !soundEnabled;
+        soundEnabled = !soundEnabled; context.getSharedPreferences("audio", 0).edit().putBoolean("enabled", soundEnabled).apply();
         if (soundEnabled) {
             startMusic();
         } else {
@@ -157,7 +150,7 @@ public class SoundManager {
             }
 
             AudioTrack track;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 track = new AudioTrack.Builder()
                         .setAudioAttributes(new AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_GAME)

@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 
 public class GameEngine {
-    public static final int GRID_ROWS = 4;
+    public static final int GRID_ROWS = 5;
     public static final int GRID_COLS = 3;
 
     public static class FloatingText {
@@ -64,6 +64,7 @@ public class GameEngine {
     public boolean policyScience = false;
     public boolean policyBattery = false;
 
+    public double totalEnergyGenerated; public int contractsCompleted; public int engineersCount; public int skin;
     public float sciencePoints = 0.0f;
     public int prestigeCount = 0;
     public double prestigeMultiplier = 1.0;
@@ -83,11 +84,70 @@ public class GameEngine {
 
     private final Context context;
     private final SoundManager sound;
+    private float forecastClock;
     private long lastTickTime = System.currentTimeMillis();
 
-    public GameEngine(Context context) {
+    public int aeroLevel, carbonLevel, drones, combo;
+    public boolean lightningRod, stormRadar;
+    public float summitSeconds, eventClock = 30, comboSeconds;
+    public final java.util.Set<String> achievements = new java.util.HashSet<>();
+    public final java.util.List<Float> priceHistory = new java.util.ArrayList<>();
+    private float historyClock;
+    public float lastDelta;
+    private boolean sandbox;
+    public boolean researchLevel(boolean aero) {
+        int level = aero ? aeroLevel : carbonLevel;
+        int cost = 20 * (level + 1);
+        if (level >= 3 || sciencePoints < cost) return false;
+        sciencePoints -= cost; if (aero) aeroLevel++; else carbonLevel++;
+        return true;
+    }
+    public boolean protection(boolean lightning) {
+        if (sciencePoints < 60 || (lightning ? lightningRod : stormRadar)) return false;
+        sciencePoints -= 60; if (lightning) lightningRod = true; else stormRadar = true; return true;
+    }
+    private void award(String id, boolean ready, double reward) {
+        if (!sandbox && ready && achievements.add(id)) { balance += reward; addLog("Достижение: " + id + " • +$" + (int)reward); }
+    }
+    private void worldTick(float dt) {
+        if (comboSeconds > 0) comboSeconds -= dt; else combo = 0;
+        summitSeconds = Math.max(0, summitSeconds - dt);
+        historyClock += dt;
+        if (historyClock >= 8) { historyClock = 0; priceHistory.add(marketPrice); if (priceHistory.size()>40) priceHistory.remove(0); }
+        if (drones > 0) for (TurbinePlot[][] bp : biomePlots.values()) for (TurbinePlot[] row : bp) for (TurbinePlot p : row) {
+            if (!p.isEmpty() && p.condition < 100) { p.condition = Math.min(100, p.condition + drones * dt * .3f); p.isBurning = false; if (p.condition > 5) p.isBroken=false; }
+        }
+        if (sandbox) return;
+        eventClock -= dt;
+        if (eventClock <= 0) {
+            eventClock = 35 + (float)Math.random() * 35;
+            int event = (int)(Math.random()*4);
+            if (event == 0) { summitSeconds = 25; addLog("Климатический саммит: доход ×2 на 25 секунд"); }
+            else if (event == 1) {
+                if (lightningRod) { batteryCharge = Math.min(batteryCapacity, batteryCharge+350); balance += 1500; addLog("Громоотвод поглотил молнию: премия  500"); }
+                else { damagePark(25); addLog("Гроза повредила станции. Изучите громоотвод."); }
+            } else if (event == 2) {
+                if (stormRadar) addLog("Радар остановил роторы перед торнадо: урон предотвращён");
+                else {damagePark(40);addLog("Торнадо над парком! Изучите радар для защиты.");}
+            } else {marketPrice = .75f; addLog("Пиковый спрос на бирже: выгодное время продать энергию");}
+        }
+        int n=0; for(Biome b:Biome.values()) n+=countTurbinesInBiome(b);
+        award("Первая станция",n>=1,300); award("Развитие парка",n>=6,1000);
+        award("Чистая энергия",totalEnergyGenerated>=100,1500); award("Мегаватт",getTotalOutputKW()>=1000,2000);
+        award("Городской поставщик",contractsCompleted>=5,2500); award("Научный центр",aeroLevel>=3,3000);
+        award("Миллионер",balance>=1000000,5000); award("Выход на биржу",prestigeCount>0,2000);
+    }
+    private void damagePark(float amount) {
+        for (TurbinePlot[] row : plots) for (TurbinePlot p : row) if (!p.isEmpty() && Math.random()<.3) {
+            boolean intact = !p.isBroken; p.condition=Math.max(0,p.condition-amount); p.isBroken=p.condition<=0;
+            if (hasInsurance && intact && p.isBroken) balance+=800;
+        }
+    }
+    public GameEngine(Context context, SoundManager sound) { this(context, sound, false); }
+    public GameEngine(Context context, SoundManager sound, boolean sandbox) {
+        this.sandbox = sandbox;
         this.context = context;
-        this.sound = SoundManager.getInstance(context);
+        this.sound = sound;
 
         // Valley is unlocked by default
         unlockedBiomes[Biome.VALLEY.ordinal()] = true;
@@ -111,8 +171,8 @@ public class GameEngine {
         addLog("Добро пожаловать в Wind Turbine Tycoon!");
         addLog("Построен стартовый Малый ветряк на участке [1,1]");
 
-        loadState();
-        checkOfflineProgress();
+        if (!sandbox) loadState();
+        if (!sandbox) checkOfflineProgress();
     }
 
     public void addLog(String message) {
@@ -143,7 +203,7 @@ public class GameEngine {
     }
 
     public float getTotalOutputKW() {
-        float aeroMult = ResearchItem.BLADE_AERO.unlocked ? 1.2f : 1.0f;
+        float aeroMult = (1 + aeroLevel * .15f) * (ResearchItem.BLADE_AERO.unlocked ? 1.2f : 1.0f);
         float total = 0.0f;
         for (Map.Entry<Biome, TurbinePlot[][]> entry : biomePlots.entrySet()) {
             Biome b = entry.getKey();
@@ -152,6 +212,8 @@ public class GameEngine {
                 for (int c = 0; c < GRID_COLS; c++) {
                     TurbinePlot p = bPlots[r][c];
                     float kw = p.getOutputKW(windSpeed * b.windModifier, aeroMult);
+                    if (p.type == TurbineType.MOUNTAIN_GIANT && b == Biome.PEAKS) kw *= 1.25f;
+                    if (p.type == TurbineType.STORM_TITAN && windSpeed > 15) kw *= 1.2f;
                     if (currentSeason == Season.SUMMER && p.type == TurbineType.HYBRID) {
                         kw *= 1.50f;
                     }
@@ -173,7 +235,7 @@ public class GameEngine {
         if (policyGreenTariff) price *= 1.25f;
         if (currentSeason == Season.WINTER) price *= 1.35f;
 
-        float aeroMult = ResearchItem.BLADE_AERO.unlocked ? 1.2f : 1.0f;
+        float aeroMult = (1 + aeroLevel * .15f) * (ResearchItem.BLADE_AERO.unlocked ? 1.2f : 1.0f);
         double totalIncome = 0.0;
 
         for (Map.Entry<Biome, TurbinePlot[][]> entry : biomePlots.entrySet()) {
@@ -184,10 +246,13 @@ public class GameEngine {
                     TurbinePlot p = bPlots[r][c];
                     if (!p.isEmpty() && !p.isBroken && !p.isBurning) {
                         float kw = p.getOutputKW(windSpeed * b.windModifier, aeroMult);
+                    if (p.type == TurbineType.MOUNTAIN_GIANT && b == Biome.PEAKS) kw *= 1.25f;
+                    if (p.type == TurbineType.STORM_TITAN && windSpeed > 15) kw *= 1.2f;
                         if (currentSeason == Season.SUMMER && p.type == TurbineType.HYBRID) kw *= 1.50f;
                         if (p.type == TurbineType.OFFSHORE && b == Biome.OCEAN) kw *= 1.50f;
 
-                        double inc = (kw * price * 0.1) * prestigeMultiplier * b.incomeModifier;
+                        double[] baseIncome={4.8,18,68,210,560,1500,2700,4700};
+                        double inc = (kw / p.type.baseKW * baseIncome[p.type.ordinal()] * price / .32) * prestigeMultiplier * b.incomeModifier * (summitSeconds > 0 ? 2 : 1);
                         totalIncome += inc;
                     }
                 }
@@ -203,13 +268,12 @@ public class GameEngine {
         }
         return totalIncome;
     }
-        return income;
-    }
 
+    public void resetClock() { lastTickTime = System.currentTimeMillis(); }
     public void update() {
         long now = System.currentTimeMillis();
         float dt = Math.min(0.2f, (now - lastTickTime) / 1000.0f);
-        lastTickTime = now;
+        lastTickTime = now; lastDelta = dt; worldTick(dt);
 
         // Day/Night progression (cycle takes 120 seconds)
         timeOfDay = (timeOfDay + dt / 120.0f) % 1.0f;
@@ -218,7 +282,7 @@ public class GameEngine {
         seasonTimer += dt;
         if (seasonTimer >= 60.0f) {
             seasonTimer = 0.0f;
-            currentSeason = currentSeason.next();
+            currentSeason = currentSeason.next(); if(hasInsurance) balance-=10;
             addLog("📅 Смена сезона: Наступила " + currentSeason.title + "! " + currentSeason.bonusDesc);
             sound.playSound("upgrade");
         }
@@ -237,7 +301,8 @@ public class GameEngine {
         }
 
         // Forecast timer (Meteorologist)
-        forecastSeconds--;
+        forecastClock += dt;
+        if (forecastClock >= 1) { forecastSeconds--; forecastClock -= 1; }
         if (forecastSeconds <= 0) {
             forecastSeconds = 60;
             String[] weathers = {"Штиль", "Бриз", "Свежий ветер", "Сильный ветер", "Шторм"};
@@ -263,8 +328,8 @@ public class GameEngine {
         }
 
         // Update plots
-        boolean autoDrones = ResearchItem.AUTO_DRONES.unlocked;
-        float wearMultiplier = currentSeason.wearMult;
+        boolean autoDrones = ResearchItem.AUTO_DRONES.unlocked && drones > 0;
+        float wearMultiplier = currentSeason.wearMult * (1 - carbonLevel * .25f);
         if (ResearchItem.CHIEF_MECHANIC.unlocked) {
             wearMultiplier *= 0.70f; // -30% wear
         }
@@ -279,7 +344,7 @@ public class GameEngine {
                 for (int c = 0; c < GRID_COLS; c++) {
                     TurbinePlot p = bPlots[r][c];
                     boolean wasBroken = p.isBroken;
-                    p.update(windSpeed * b.windModifier, autoDrones, hasTechSupport, wearMultiplier);
+                    p.update(windSpeed * b.windModifier, autoDrones, hasTechSupport, wearMultiplier, dt);
 
                     // Chief Mechanic breakdown rescue
                     if (!wasBroken && p.isBroken && ResearchItem.CHIEF_MECHANIC.unlocked) {
@@ -311,9 +376,12 @@ public class GameEngine {
         float spGain = activeCount * 0.08f * dt;
         if (policyScience) spGain *= 2.0f;
         sciencePoints += spGain;
+        if (engineersCount > 0) { balance -= engineersCount * dt; for (TurbinePlot[][] bp : biomePlots.values()) for (TurbinePlot[] row : bp) for (TurbinePlot p : row) if (!p.isEmpty()) { p.condition = Math.min(100, p.condition + engineersCount * dt * .12f); if (p.condition > 5) p.isBroken = false; } }
 
         // Carbon Credits & Hydrogen
         float kwTotal = getTotalOutputKW();
+        totalEnergyGenerated += kwTotal / 3600.0 * dt;
+        batteryCharge = Math.min(batteryCapacity, batteryCharge + kwTotal / 3600f * dt);
         carbonAccumulator += (kwTotal / 3600.0f) * dt;
         if (carbonAccumulator >= 1000.0f) {
             int newCC = (int)(carbonAccumulator / 1000.0f);
@@ -335,7 +403,7 @@ public class GameEngine {
         if (currentContract != null && !currentContract.completed) {
             currentContract.remainingSeconds -= dt;
             if (getTotalOutputKW() >= currentContract.targetKW) {
-                currentContract.completed = true;
+                currentContract.completed = true; contractsCompleted++;
                 balance += currentContract.reward;
                 addLog("🏆 Контракт '" + currentContract.title + "' выполнен! Награда: +$" + (int) currentContract.reward);
                 sound.playSound("coin");
@@ -372,8 +440,9 @@ public class GameEngine {
             return;
         }
 
+        combo++; comboSeconds = 8;
         boolean isCrit = Math.random() < 0.18;
-        double gain = (plot.type.baseKW * 0.4 * (isCrit ? 4.5 : 1.0)) * prestigeMultiplier;
+        double gain = (plot.type.baseKW * 0.4 * (isCrit ? 5 : 1.0) * (1 + Math.min(combo, 20) * .05)) * prestigeMultiplier;
         balance += gain;
 
         if (isCrit) {
@@ -587,87 +656,70 @@ public class GameEngine {
     }
 
     public String exportSaveCode() {
+        if (sandbox) return "";
         saveState();
-        StringBuilder sb = new StringBuilder();
-        sb.append((long) balance).append(";");
-        sb.append((int) sciencePoints).append(";");
-        sb.append(prestigeCount).append(";");
-        sb.append(currentBiome.name()).append(";");
-        for (int i = 0; i < unlockedBiomes.length; i++) {
-            sb.append(unlockedBiomes[i] ? "1" : "0").append(",");
-        }
-        sb.append(";");
-        for (ResearchItem ri : ResearchItem.values()) {
-            sb.append(ri.unlocked ? "1" : "0").append(",");
-        }
-        sb.append(";");
-        for (int r = 0; r < GRID_ROWS; r++) {
-            for (int c = 0; c < GRID_COLS; c++) {
-                TurbinePlot p = plots[r][c];
-                sb.append(p.type != null ? p.type.name() : "NONE").append(":")
-                  .append(p.level).append(":")
-                  .append((int) p.condition).append("|");
-            }
-        }
-        return Base64.encodeToString(sb.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-    }
-
-    public boolean importSaveCode(String code) {
         try {
-            byte[] data = Base64.decode(code.trim(), Base64.DEFAULT);
-            String raw = new String(data, StandardCharsets.UTF_8);
-            String[] parts = raw.split(";");
-            if (parts.length >= 6) {
-                balance = Double.parseDouble(parts[0]);
-                sciencePoints = Float.parseFloat(parts[1]);
-                prestigeCount = Integer.parseInt(parts[2]);
-                prestigeMultiplier = 1.0 + (prestigeCount * 0.5);
-                currentBiome = Biome.valueOf(parts[3]);
-
-                String[] bioArr = parts[4].split(",");
-                for (int i = 0; i < Math.min(bioArr.length, unlockedBiomes.length); i++) {
-                    unlockedBiomes[i] = "1".equals(bioArr[i]);
-                }
-
-                String[] resArr = parts[5].split(",");
-                ResearchItem[] rItems = ResearchItem.values();
-                for (int i = 0; i < Math.min(resArr.length, rItems.length); i++) {
-                    rItems[i].unlocked = "1".equals(resArr[i]);
-                }
-
-                if (parts.length >= 7) {
-                    String[] plotData = parts[6].split("\\|");
-                    int idx = 0;
-                    for (int r = 0; r < GRID_ROWS; r++) {
-                        for (int c = 0; c < GRID_COLS; c++) {
-                            if (idx < plotData.length && !plotData[idx].isEmpty()) {
-                                String[] f = plotData[idx].split(":");
-                                if (!"NONE".equals(f[0])) {
-                                    try {
-                                        plots[r][c].type = TurbineType.valueOf(f[0]);
-                                        plots[r][c].level = Integer.parseInt(f[1]);
-                                        plots[r][c].condition = Float.parseFloat(f[2]);
-                                        plots[r][c].isBroken = plots[r][c].condition <= 0;
-                                        plots[r][c].isBurning = false;
-                                    } catch (Exception ignored) {}
-                                } else {
-                                    plots[r][c].type = null;
-                                }
-                            }
-                            idx++;
-                        }
-                    }
-                }
-                addLog("📥 Сохранение успешно загружено из кода!");
-                saveState();
-                return true;
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+            Map<String, ?> data = context.getSharedPreferences("WindTycoonPrefs",0).getAll();
+            out.writeInt(data.size());
+            for (Map.Entry<String, ?> entry : data.entrySet()) {
+                out.writeUTF(entry.getKey()); Object value = entry.getValue();
+                if (value instanceof String) { out.writeByte(0); out.writeUTF((String)value); }
+                else if (value instanceof Float) { out.writeByte(1); out.writeFloat((Float)value); }
+                else if (value instanceof Integer) { out.writeByte(2); out.writeInt((Integer)value); }
+                else if (value instanceof Long) { out.writeByte(3); out.writeLong((Long)value); }
+                else if (value instanceof Boolean) { out.writeByte(4); out.writeBoolean((Boolean)value); }
+                else if (value instanceof java.util.Set) { out.writeByte(5); java.util.Set<?> set=(java.util.Set<?>)value; out.writeInt(set.size()); for(Object item:set) out.writeUTF(item.toString()); }
+                else throw new IllegalArgumentException("Unsupported save field");
             }
-        } catch (Exception ex) {
-            addLog("⚠️ Ошибка чтения кода сохранения");
-        }
-        return false;
+            out.close();return "WT2:" + Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP);
+        } catch(Exception ex) {addLog("Не удалось экспортировать сохранение");return "";}
     }
-
+    public boolean importSaveCode(String code) {
+        if (sandbox || code == null || code.length()>1000000) return false;
+        if (!code.startsWith("WT2:")) return false;
+        try {
+            java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(Base64.decode(code.substring(4),Base64.DEFAULT)));
+            int count=in.readInt();if(count<1||count>4096)return false;
+            Map<String,Object> data=new java.util.HashMap<>();
+            for(int i=0;i<count;i++) {
+                String key=in.readUTF();Object value;
+                switch(in.readByte()) {
+                    case 0:value=in.readUTF();break;
+                    case 1:float f=in.readFloat();if((Float.isNaN(f)||Float.isInfinite(f)))return false;value=f;break;
+                    case 2:value=in.readInt();break;
+                    case 3:value=in.readLong();break;
+                    case 4:value=in.readBoolean();break;
+                    case 5:int n=in.readInt();if(n<0||n>100)return false;java.util.Set<String> set=new java.util.HashSet<>();for(int j=0;j<n;j++)set.add(in.readUTF());value=set;break;
+                    default:return false;
+                }
+                if(data.put(key,value)!=null)return false;
+            }
+            if(in.available()!=0)return false;
+            double cash=Double.parseDouble((String)data.get("exactBalance"));
+            if((Double.isNaN(cash)||Double.isInfinite(cash))||cash<0)return false;
+            Biome.valueOf((String)data.get("currentBiome"));Season.valueOf((String)data.get("currentSeason"));
+            saveState();
+            Map<String,?> schema=context.getSharedPreferences("WindTycoonPrefs",0).getAll();
+            for(Map.Entry<String,Object> entry:data.entrySet()) {
+                Object old=schema.get(entry.getKey());
+                if(old==null || (!(old instanceof java.util.Set && entry.getValue() instanceof java.util.Set) && !old.getClass().equals(entry.getValue().getClass())))return false;
+                if(entry.getKey().endsWith("_type") && !((String)entry.getValue()).isEmpty())TurbineType.valueOf((String)entry.getValue());
+            }
+            SharedPreferences.Editor ed=context.getSharedPreferences("WindTycoonPrefs",0).edit();
+            for(Map.Entry<String,Object> entry:data.entrySet()) {
+                String k=entry.getKey();Object v=entry.getValue();
+                if(v instanceof String)ed.putString(k,(String)v);
+                else if(v instanceof Float)ed.putFloat(k,(Float)v);
+                else if(v instanceof Integer)ed.putInt(k,(Integer)v);
+                else if(v instanceof Long)ed.putLong(k,(Long)v);
+                else if(v instanceof Boolean)ed.putBoolean(k,(Boolean)v);
+                else { java.util.Set<String> set=new java.util.HashSet<>();for(Object item:(java.util.Set<?>)v)set.add(item.toString());ed.putStringSet(k,set); }
+            }
+            ed.putLong("lastSaveTimestamp",System.currentTimeMillis());ed.apply();achievements.clear();loadState();resetClock();return true;
+        } catch(Exception ex) {return false;}
+    }
     public void sellHydrogen() {
         if (!techHydrogenUnlocked || hydrogenStored <= 0.05f) return;
         double payout = hydrogenStored * 2.40;
@@ -712,10 +764,15 @@ public class GameEngine {
     }
 
     public void saveState() {
+        if (sandbox) return;
         try {
             SharedPreferences prefs = context.getSharedPreferences("WindTycoonPrefs", Context.MODE_PRIVATE);
             SharedPreferences.Editor ed = prefs.edit();
+            ed.putString("exactBalance", Double.toString(balance));
             ed.putFloat("balance", (float) balance);
+            ed.putString("energy", Double.toString(totalEnergyGenerated)); ed.putInt("contracts", contractsCompleted); ed.putInt("engineers", engineersCount); ed.putInt("skin", skin);
+            ed.putInt("aero", aeroLevel); ed.putInt("carbon", carbonLevel); ed.putInt("drones", drones); ed.putBoolean("rod", lightningRod); ed.putBoolean("radar", stormRadar); ed.putStringSet("achievements", achievements);
+            ed.putFloat("batteryCapacity", batteryCapacity); ed.putFloat("batteryCharge", batteryCharge);
             ed.putFloat("sciencePoints", sciencePoints);
             ed.putInt("prestigeCount", prestigeCount);
             ed.putBoolean("hasTech", hasTechSupport);
@@ -757,16 +814,22 @@ public class GameEngine {
                     }
                 }
             }
+            ed.putFloat("seasonTimer", seasonTimer); ed.putFloat("windSpeed", windSpeed); ed.putFloat("timeOfDay", timeOfDay);
             ed.apply();
         } catch (Exception ignored) {}
     }
 
     public void loadState() {
+        if (sandbox) return;
         try {
             SharedPreferences prefs = context.getSharedPreferences("WindTycoonPrefs", Context.MODE_PRIVATE);
             if (!prefs.contains("balance")) return;
 
-            balance = prefs.getFloat("balance", 1200.0f);
+            balance = Double.parseDouble(prefs.getString("exactBalance", Float.toString(prefs.getFloat("balance", 1200f))));
+            totalEnergyGenerated = Double.parseDouble(prefs.getString("energy", "0")); contractsCompleted = prefs.getInt("contracts", 0); engineersCount = prefs.getInt("engineers", 0); skin = prefs.getInt("skin", 0);
+            aeroLevel=prefs.getInt("aero",0); carbonLevel=prefs.getInt("carbon",0); drones=prefs.getInt("drones",0); lightningRod=prefs.getBoolean("rod",false); stormRadar=prefs.getBoolean("radar",false); achievements.addAll(prefs.getStringSet("achievements", java.util.Collections.emptySet()));
+            batteryCapacity = prefs.getFloat("batteryCapacity", 0); batteryCharge = prefs.getFloat("batteryCharge", 0);
+            seasonTimer = prefs.getFloat("seasonTimer", 0); windSpeed = prefs.getFloat("windSpeed", 8.5f); timeOfDay = prefs.getFloat("timeOfDay", .35f);
             sciencePoints = prefs.getFloat("sciencePoints", 0.0f);
             prestigeCount = prefs.getInt("prestigeCount", 0);
             prestigeMultiplier = 1.0 + (prestigeCount * 0.5);
